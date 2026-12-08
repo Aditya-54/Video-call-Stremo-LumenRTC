@@ -244,6 +244,9 @@ MATCHMAKING_QUEUE_KEY = env("MATCHMAKING_QUEUE_KEY", "lumenrtc:mm:queue")
 MATCHMAKING_RECENT_PARTNER_SECONDS = env_int("MATCHMAKING_RECENT_PARTNER_SECONDS", 30)
 # How often a connected, still-waiting user is re-tried for a match.
 MATCHMAKING_RETRY_SECONDS = env_int("MATCHMAKING_RETRY_SECONDS", 5)
+# Gap between accepting and closing a rejected WebSocket (see
+# apps.signaling.consumers.reject): lets proxies forward the 101 first.
+WS_REJECT_CLOSE_DELAY_SECONDS = float(env("WS_REJECT_CLOSE_DELAY_SECONDS", "0.25"))
 WS_MAX_MESSAGE_BYTES = 16 * 1024  # 16KB, per protocol contract
 
 TURN_SECRET = env("TURN_SECRET", "")

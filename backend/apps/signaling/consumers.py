@@ -44,9 +44,15 @@ async def reject(consumer, code: int) -> None:
     tell auth/membership/not-found failures (terminal) apart from transient
     network drops (retryable). No group is joined and no message is
     relayed before the close, so accepting briefly grants nothing.
+
+    The short pause matters behind reverse proxies (Render's edge, in
+    production): sent back-to-back, the close frame leaves in the same TCP
+    segment as the 101 response, and a proxy that only switches to tunnelling
+    after parsing the 101 silently drops it, leaving the socket open forever.
     """
     consumer.rejected = True
     await consumer.accept()
+    await asyncio.sleep(settings.WS_REJECT_CLOSE_DELAY_SECONDS)
     await consumer.close(code=code)
 
 
