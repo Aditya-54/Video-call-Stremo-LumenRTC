@@ -3,7 +3,7 @@
 Django control-plane for LumenRTC. This service owns **auth, room/session
 lifecycle, matchmaking, moderation, telemetry aggregation, and presence**.
 It never carries live audio/video — WebRTC media stays peer-to-peer in the
-browser (see `docs/migration-plan.md` and `docs/protocol-contract.md` at the
+browser (see `docs/architecture.md` and `docs/protocol-contract.md` at the
 repo root for the full architecture and API contract).
 
 ## Requirements

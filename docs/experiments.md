@@ -70,8 +70,7 @@ diffed/plotted rather than eyeballed from a screen recording.
 
 This lab defines the methodology and provides the impairment scripts; it
 does not ship a fully turnkey one-command "run all scenarios and produce a
-report" pipeline in this phase — that's tracked as later migration-plan work
-(Phase 18) once the core call path and QoE engine are stable enough to
+report" pipeline yet — that's planned later work once the core call path and QoE engine are stable enough to
 automate against reliably. Running it today means: apply a scenario's
 impairment, place a call in each mode, and let the app's own sampled
 telemetry (already persisted via `/api/sessions/{id}/telemetry/`) produce

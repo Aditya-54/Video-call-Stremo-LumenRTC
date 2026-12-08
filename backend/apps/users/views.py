@@ -19,7 +19,7 @@ from apps.users.serializers import (
     UserSerializer,
 )
 from common.exceptions.errors import ValidationFailed
-from common.utils.throttling import LoginRateThrottle, RegisterRateThrottle
+from common.utils.throttling import GuestRateThrottle, LoginRateThrottle, RegisterRateThrottle
 
 
 def _tokens_for_user(user: User) -> dict[str, str]:
@@ -59,6 +59,7 @@ class RegisterView(APIView):
 
 class GuestView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [GuestRateThrottle]
 
     def post(self, request: Request) -> Response:
         username, display_name = _generate_guest_identity()

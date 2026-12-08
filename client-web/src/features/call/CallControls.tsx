@@ -103,7 +103,7 @@ export default function CallControls({
           onClick={onNext}
           aria-label="Skip to the next person"
           title="Next person"
-          className="flex items-center gap-2 rounded-full bg-purple-600 px-5 py-3 font-semibold text-white transition-all hover:bg-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+          className="flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-3 font-bold text-stone-950 transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
         >
           <SkipForward className="h-5 w-5" aria-hidden="true" />
           <span className="hidden sm:inline">Next</span>

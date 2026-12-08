@@ -180,7 +180,7 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
                     <button
                       type="button"
                       onClick={handleNext}
-                      className="flex items-center gap-2 rounded-lg bg-purple-600 px-5 py-2.5 font-semibold text-white transition-colors hover:bg-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+                      className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-2.5 font-bold text-stone-950 transition-colors hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
                     >
                       <SkipForward className="h-5 w-5" aria-hidden="true" />
                       Find next person

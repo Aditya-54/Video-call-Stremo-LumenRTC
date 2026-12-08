@@ -36,3 +36,15 @@ def test_throttled_response_uses_contract_error_shape():
     assert "error" in resp.data
     assert "code" in resp.data["error"]
     assert "message" in resp.data["error"]
+
+
+@pytest.mark.django_db
+def test_guest_session_creation_is_throttled_per_ip(settings):
+    client = APIClient()
+    rate_limit = 30
+    statuses = [
+        client.post("/api/auth/guest/", {}, format="json").status_code
+        for _ in range(rate_limit + 1)
+    ]
+    assert statuses[:rate_limit] == [201] * rate_limit
+    assert statuses[rate_limit] == 429

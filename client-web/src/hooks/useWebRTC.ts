@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { WebRTCManager, MediaDeviceManager, MediaAccessError } from '@/services/webrtc';
 import { RoomSignaling, rejectionMessage } from '@/services/websocket';
 import { buildIceServers } from '@/lib/webrtc/iceServers';
+import { decideIncomingOffer, newTieBreaker } from '@/lib/webrtc/negotiation';
 import type { ConnectionBannerState } from '@/types/callSession';
 
 export interface UseWebRTCResult {
@@ -69,6 +70,8 @@ export function useWebRTC(roomCode: string | null): UseWebRTCResult {
     managerRef.current = manager;
     signalingRef.current = signaling;
 
+    const tieBreaker = newTieBreaker();
+
     async function setup() {
       setBannerState('INITIALIZING_MEDIA');
       let stream: MediaStream;
@@ -123,7 +126,7 @@ export function useWebRTC(roomCode: string | null): UseWebRTCResult {
         }, PEER_JOIN_TIMEOUT_MS);
         try {
           const sdp = await manager.createOffer();
-          signaling.sendOffer(sdp);
+          signaling.sendOffer(sdp, tieBreaker);
         } catch {
           if (!cancelled) {
             setErrorMessage('Failed to create an offer.');
@@ -132,8 +135,10 @@ export function useWebRTC(roomCode: string | null): UseWebRTCResult {
         }
       });
 
-      signaling.onOffer(async ({ sdp }) => {
+      signaling.onOffer(async ({ sdp, tieBreaker: theirs }) => {
         if (cancelled) return;
+        // Both sides offered at once: only the polite side answers.
+        if (decideIncomingOffer(manager.peerConnection?.signalingState, tieBreaker, theirs) === 'ignore') return;
         setBannerState('ESTABLISHING_SECURE_CONNECTION');
         try {
           const answerSdp = await manager.handleOffer(sdp);

@@ -1,4 +1,7 @@
 import { Home, PhoneOff, RotateCcw, SkipForward } from 'lucide-react';
+import { BRAND } from '@/app/brand';
+import GitHubStar from '@/components/brand/GitHubStar';
+import { LogoMark } from '@/components/brand/Logo';
 
 interface CallEndedScreenProps {
   fromMatch: boolean;
@@ -13,7 +16,7 @@ interface CallEndedScreenProps {
 /** Shown after you leave a call (Google Meet's "You left the meeting"). */
 export default function CallEndedScreen({ fromMatch, onRejoin, onNext, onHome, error }: CallEndedScreenProps) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-950 p-4 text-white">
+    <div className="flex min-h-screen items-center justify-center bg-stone-950 p-4 text-white">
       <div className="w-full max-w-sm text-center">
         <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-red-600/20">
           <PhoneOff className="h-8 w-8 text-red-400" aria-hidden="true" />
@@ -34,7 +37,7 @@ export default function CallEndedScreen({ fromMatch, onRejoin, onNext, onHome, e
             <button
               type="button"
               onClick={onNext}
-              className="flex items-center justify-center gap-2 rounded-lg bg-purple-600 px-4 py-3 font-semibold transition-colors hover:bg-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+              className="flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-3 font-bold text-stone-950 transition-colors hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
             >
               <SkipForward className="h-5 w-5" aria-hidden="true" />
               Find next person
@@ -53,11 +56,17 @@ export default function CallEndedScreen({ fromMatch, onRejoin, onNext, onHome, e
           <button
             type="button"
             onClick={onHome}
-            className="flex items-center justify-center gap-2 rounded-lg bg-gray-800 px-4 py-3 font-semibold transition-colors hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+            className="flex items-center justify-center gap-2 rounded-lg bg-stone-800 px-4 py-3 font-semibold transition-colors hover:bg-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
           >
             <Home className="h-5 w-5" aria-hidden="true" />
             Back to home
           </button>
+        </div>
+
+        <div className="mt-10 flex flex-col items-center gap-3 border-t border-white/10 pt-8">
+          <LogoMark className="h-8 w-8" />
+          <p className="text-sm text-stone-400">Enjoying {BRAND.name}? A star on GitHub helps the project grow.</p>
+          <GitHubStar />
         </div>
       </div>
     </div>

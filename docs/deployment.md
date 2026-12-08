@@ -54,7 +54,6 @@ way in a fork's PR as they do on `main`.
 
 ## Migration note
 
-v1's `render.yaml` pointed Render at the Node signaling server; it has been
-moved into `experiments/legacy-v1/` and is no longer the deployment target.
-A new backend deployment config is added once the Django service is stable
-enough to deploy (tracked in the migration plan's later phases).
+v1's `render.yaml` pointed Render at the Node signaling server. The v1
+prototype has been removed from the tree (it remains in git history) and is
+no longer a deployment target.

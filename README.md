@@ -1,25 +1,52 @@
+<div align="center">
+
+<img src="client-web/public/favicon.svg" width="72" alt="LumenRTC logo" />
+
 # LumenRTC
 
-## Adaptive Real-Time Communication Platform
+**Talk to strangers, face to face.**
 
-> Stay connected when the network doesn't.
+One-click random video chat with adaptive quality, built-in safety tools and no sign-up.
+Open source, browser-native, peer-to-peer.
 
-LumenRTC is a browser-native real-time communication platform built around
-adaptive Quality of Experience (QoE) control. Rather than attempting to
-deliver maximum video quality at all times, LumenRTC continuously observes
-WebRTC network/media telemetry and adapts video encoding parameters —
-bitrate, resolution, and framerate — to maintain conversational continuity
-under changing network conditions, using a smoothed, hysteresis-based
-policy that avoids visible quality oscillation.
+[![backend-ci](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/actions/workflows/backend-ci.yml)
+[![frontend-ci](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/actions/workflows/frontend-ci.yml/badge.svg)](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/actions/workflows/frontend-ci.yml)
+[![GitHub stars](https://img.shields.io/github/stars/Aditya-54/Video-call-Stremo-LumenRTC?style=social)](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/stargazers)
 
-No install. No GPU dependency. Open a URL, allow the camera, and call.
+⭐ **If you like LumenRTC, please star the repo.** It helps other people find it.
+
+Built by [@Aditya-54](https://github.com/Aditya-54)
+
+</div>
+
+---
+
+## Features
+
+**Random video chat**
+- **One click, no account:** press *Start video chat* and get paired with someone who is looking right now (anonymous guest sessions).
+- **Next, done right:** skip in one tap. Matching prefers someone new for 30 seconds, so you don't land on the same person again, and nobody waits forever.
+- **Private rooms:** create a room and share the code to call a friend instead.
+
+**Safety**
+- **Report, block and blur** from the shield button in every call.
+- **Sensitive-content reports blur the other person's video instantly.**
+- **Blocked people are never matched with you again.** Blocking works by call, so random users stay anonymous.
+- One-time **18+ and conduct confirmation** before random chat; rate limits on matching and reports.
+
+**Call experience**
+- Google Meet-style layout: the other person fills the screen, with a floating self view you can hide.
+- Mute, camera off, end call, rejoin, and clear connection states (no endless "Connecting...").
+- **Adaptive QoE engine:** reads `RTCPeerConnection.getStats()` every second, smooths it, and tunes resolution, bitrate and framerate with hysteresis. It only lowers quality for real network trouble, not a dim webcam. See [`docs/qoe-engine.md`](docs/qoe-engine.md).
+- Live diagnostics: latency, jitter, packet loss, bitrate, camera fps and why video is limited.
+
+**Privacy:** video flows peer-to-peer, encrypted with DTLS-SRTP. The backend only handles signaling, matchmaking and moderation; it never sees or records media.
 
 ## Architecture
 
 ```
                          ┌─────────────────────┐
-                         │       Vercel         │
-                         │ React + TypeScript   │
+                         │  React + TypeScript  │
                          └──────────┬───────────┘
                                     │ HTTPS / WSS
                                     ▼
@@ -30,59 +57,35 @@ No install. No GPU dependency. Open a URL, allow the camera, and call.
                                 │      │
                        ┌────────▼─┐  ┌─▼─────────┐
                        │PostgreSQL│  │   Redis    │
-                       └──────────┘  └────┬───────┘
-                                          │
-                ┌─────────────────────────┼─────────────────────┐
-                ▼                         ▼                     ▼
-            TURN/STUN                  WebRTC                Analytics
-            (coturn)                 media plane            (later phase)
-                                    P2P first, SFU later
+                       └──────────┘  └────────────┘
+
+        Browser ◄──────── WebRTC media, peer-to-peer ────────► Browser
+                       (TURN relay via coturn only as fallback)
 ```
 
-**Control plane** (Django/DRF/Channels/Redis/PostgreSQL): auth, room and
-session lifecycle, matchmaking, moderation, telemetry aggregation.
-**Media plane** (browser WebRTC + coturn): the actual audio/video transport
-— peer-to-peer, never routed through the backend.
+**Control plane** (Django, DRF, Channels, Redis, PostgreSQL): auth, rooms and sessions, matchmaking, moderation, telemetry.
+**Media plane** (browser WebRTC + coturn): the actual audio and video, never routed through the backend.
 
-Full breakdown in [`docs/architecture.md`](docs/architecture.md). This is a
-rewrite of an earlier local-GPU-based prototype — see
-[`docs/architecture-evolution.md`](docs/architecture-evolution.md) for why,
-and [`experiments/legacy-v1/`](experiments/legacy-v1/) for what it replaced.
-
-## Features
-
-- Private rooms with shareable invite links
-- Random 1:1 matchmaking with skip/report/block
-- Browser-native WebRTC calling (camera/mic, mute, leave) with clear
-  connection-state UI — no indefinite "Connecting..."
-- An application-level **Adaptive QoE controller**: reads
-  `RTCPeerConnection.getStats()`, smooths it (EWMA), classifies network
-  quality (STABLE → DEGRADING → BAD → CRITICAL → RECOVERING), and adjusts
-  `RTCRtpSender` parameters with hysteresis so quality doesn't oscillate —
-  see [`docs/qoe-engine.md`](docs/qoe-engine.md)
-- An in-call diagnostics dashboard (connection stats, current quality
-  profile, adaptation history) behind an optional panel
-- Redis-backed atomic matchmaking, JWT auth (including pseudonymous guest
-  sessions for random calls), rate limiting, reporting/blocking
-- TURN support via coturn with short-lived issued credentials
-- Structured logging, health/readiness checks
+Full breakdown in [`docs/architecture.md`](docs/architecture.md).
 
 ## Tech stack
 
 | | |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, framer-motion |
 | Backend | Python 3.12, Django, Django REST Framework, Django Channels (ASGI) |
 | Database | PostgreSQL |
-| Realtime/cache | Redis |
+| Realtime / cache / queue | Redis |
 | Media | Browser WebRTC, coturn (TURN/STUN) |
-| Deployment | Vercel (frontend), Docker Compose (local dev), GitHub Actions (CI) |
+| CI | GitHub Actions (tests, lint, Docker builds) |
 
 ## Getting started
 
+### With Docker
+
 ```bash
-git clone <this repo>
-cd Video_AI
+git clone https://github.com/Aditya-54/Video-call-Stremo-LumenRTC.git
+cd Video-call-Stremo-LumenRTC
 docker compose up --build
 ```
 
@@ -90,23 +93,49 @@ docker compose up --build
 - Backend API: http://localhost:8000/api/
 - TURN and Elasticsearch/Kibana are opt-in: `docker compose --profile turn up`, `docker compose --profile analytics up`
 
-Or run each side natively — see [`backend/README.md`](backend/README.md) and
-`client-web/` (`npm install && npm run dev`).
+### Without Docker
+
+You need PostgreSQL and Redis running locally. Then:
+
+```bash
+# backend
+cd backend
+python -m venv .venv && .venv/Scripts/activate   # or: source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env                              # fill in DB/Redis/secret
+python manage.py migrate
+python -m daphne -b 127.0.0.1 -p 8000 config.asgi:application
+
+# frontend (second terminal)
+cd client-web
+npm install
+npm run dev            # http://localhost:5173, proxies /api and /ws to :8000
+```
+
+### Try it on your phone (ngrok)
+
+In development the backend also serves the built frontend, so one tunnel is enough:
+
+```bash
+cd client-web && npm run build      # backend now serves it at :8000
+ngrok http 8000                     # add the ngrok host to ALLOWED_HOSTS in backend/.env
+```
+
+Open the ngrok `https://` link on two devices. Browsers only allow the camera on HTTPS, which ngrok provides.
 
 ## Documentation
 
-- [architecture.md](docs/architecture.md) — system design and why each component exists
-- [architecture-evolution.md](docs/architecture-evolution.md) — v1 → v2 and why
-- [protocol-contract.md](docs/protocol-contract.md) — REST/WebSocket API contract
-- [webRTC.md](docs/webRTC.md) — signaling flow and failure handling
-- [qoe-engine.md](docs/qoe-engine.md) — the adaptive QoE controller
-- [matchmaking.md](docs/matchmaking.md) — Redis-backed atomic pairing
-- [security.md](docs/security.md) — auth, authorization, abuse prevention
-- [scaling.md](docs/scaling.md) — horizontal scaling model
-- [observability.md](docs/observability.md) — logging, health checks, events
-- [deployment.md](docs/deployment.md) — local/prod deployment, CI/CD
-- [experiments.md](docs/experiments.md) — network experiment lab methodology
-- [migration-plan.md](docs/migration-plan.md) — the original audit and phased plan this rewrite followed
+- [architecture.md](docs/architecture.md): system design and why each component exists
+- [architecture-evolution.md](docs/architecture-evolution.md): how v1 became v2, and why
+- [protocol-contract.md](docs/protocol-contract.md): REST/WebSocket API contract
+- [webRTC.md](docs/webRTC.md): signaling flow and failure handling
+- [qoe-engine.md](docs/qoe-engine.md): the adaptive QoE controller
+- [matchmaking.md](docs/matchmaking.md): Redis-backed atomic pairing
+- [security.md](docs/security.md): auth, authorization, abuse prevention
+- [scaling.md](docs/scaling.md): horizontal scaling model
+- [observability.md](docs/observability.md): logging, health checks, events
+- [deployment.md](docs/deployment.md): local and production deployment, CI/CD
+- [experiments.md](docs/experiments.md): network experiment lab methodology
 
 ## Project layout
 
@@ -114,17 +143,19 @@ Or run each side natively — see [`backend/README.md`](backend/README.md) and
 backend/        Django control plane (apps/, common/, config/)
 client-web/     React + TypeScript frontend (adaptive QoE engine in src/lib/qoe/)
 docs/           Architecture and design documentation
-experiments/    Network experiment lab + archived v1 prototype
+experiments/    Network impairment scripts and results
 .github/        CI workflows
 docker-compose.yml
 ```
 
-## What's not built yet (honest scope)
+## Not built yet
 
-- SFU (multi-party calls) — 1:1 P2P only for now; documented as an additive
-  later media-plane component, not built from scratch (see `docs/scaling.md`).
-- Elasticsearch analytics — PostgreSQL is the source of truth; ES is scoped
-  as an optional later aggregation layer, not a day-one dependency.
-- A fully automated baseline-vs-LumenRTC experiment pipeline — the
-  methodology and impairment scripts exist (`experiments/network/`); running
-  it today is a manual process, not a one-command CI job.
+- Group calls (SFU): 1:1 peer-to-peer only for now (see `docs/scaling.md`).
+- Elasticsearch analytics: PostgreSQL is the source of truth; ES is an optional later layer.
+- A one-command baseline-vs-LumenRTC experiment pipeline: the methodology and scripts exist (`experiments/network/`), but running it is manual.
+
+## Contributing
+
+Issues and pull requests are welcome. Found a bug? [Open an issue](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/issues).
+
+If LumenRTC helped you or you just like it, a ⭐ on GitHub means a lot. Made by [@Aditya-54](https://github.com/Aditya-54).

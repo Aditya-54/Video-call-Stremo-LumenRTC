@@ -1,4 +1,4 @@
-# LumenRTC — client-web
+# LumenRTC: client-web
 
 Browser-native WebRTC video calling frontend. React 19 + TypeScript + Vite +
 Tailwind, talking to a Django Channels backend over the contract in
@@ -16,9 +16,13 @@ Tailwind, talking to a Django Channels backend over the contract in
 
 ```bash
 npm install
-cp .env.example .env   # point VITE_API_BASE_URL / VITE_WS_BASE_URL at your backend
-npm run dev
+npm run dev   # http://localhost:5173 — /api and /ws are proxied to the backend on :8000
 ```
+
+The app talks to the server it is served from, so no configuration is needed
+locally, behind ngrok, or when the Django backend serves the build. Only set
+`VITE_API_BASE_URL` / `VITE_WS_BASE_URL` (see `.env.example`) when the frontend
+and backend are on different hosts.
 
 ## Scripts
 
@@ -36,9 +40,9 @@ npm run dev
 
 ```
 src/
-  app/            top-level App + routing
+  app/            top-level App + routing, brand.ts (name, GitHub links)
   pages/          route-level screens
-  components/     presentational UI (Hero, etc.)
+  components/     shared UI: brand/ (logo, GitHub star, header/footer)
   features/       rooms, matchmaking, call, telemetry
   hooks/          useAuth, useWebRTC, useCallSession, useMatchmaking,
                   useSignaling, useAdaptiveQuality, useNetworkStats

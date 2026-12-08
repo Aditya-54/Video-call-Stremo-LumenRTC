@@ -9,6 +9,9 @@ export interface WsEnvelope<TType extends string = string, TPayload = unknown> {
 
 export interface SdpPayload {
   sdp: string;
+  /** Offers only: random number used to resolve "glare" (both sides sending
+   * an offer at once). Relayed opaquely by the backend. */
+  tieBreaker?: number;
 }
 
 export interface IceCandidatePayload {

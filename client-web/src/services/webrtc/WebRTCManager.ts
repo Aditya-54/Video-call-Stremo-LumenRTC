@@ -85,6 +85,10 @@ export class WebRTCManager {
 
   async handleOffer(sdp: string): Promise<string> {
     if (!this.pc) throw new Error('WebRTCManager not initialized');
+    if (this.pc.signalingState === 'have-local-offer') {
+      // Glare, and we are the polite side: withdraw our own offer first.
+      await this.pc.setLocalDescription({ type: 'rollback' });
+    }
     await this.pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp }));
     await this.drainPendingCandidates();
     const answer = await this.pc.createAnswer();

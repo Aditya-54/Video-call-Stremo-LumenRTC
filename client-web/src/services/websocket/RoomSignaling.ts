@@ -38,8 +38,8 @@ export class RoomSignaling {
     return this.client.onStateChange(listener);
   }
 
-  sendOffer(sdp: string): void {
-    this.client.send({ type: 'offer', payload: { sdp } satisfies SdpPayload });
+  sendOffer(sdp: string, tieBreaker?: number): void {
+    this.client.send({ type: 'offer', payload: { sdp, tieBreaker } satisfies SdpPayload });
   }
 
   sendAnswer(sdp: string): void {

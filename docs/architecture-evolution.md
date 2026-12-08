@@ -1,6 +1,6 @@
 # Architecture Evolution: v1 → v2
 
-## Version 1 (archived in `experiments/legacy-v1/`)
+## Version 1 (removed from the tree; preserved in git history)
 
 ```
 React (Socket.io client)
@@ -21,7 +21,7 @@ basic WebRTC offer/answer/ICE signaling end to end.
 **Why it was replaced:**
 
 - **Local installation requirement.** The primary distributed artifact was a
-  Windows `.exe` (see `experiments/legacy-v1/README_FRIEND.txt`) — a hard
+  Windows `.exe` (its `README_FRIEND.txt` install guide is in git history) — a hard
   requirement to install software before a friend could take a call. A
   browser-native product has zero install friction.
 - **Hardware dependency that wasn't load-bearing.** The "GPU-accelerated AI

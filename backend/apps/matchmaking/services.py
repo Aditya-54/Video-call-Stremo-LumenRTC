@@ -217,6 +217,12 @@ def retry_match(user) -> Room | None:
     """Try again to pair a user who is still waiting. Safe to call at any
     time: a no-op unless the user has a live WAITING request and is still in
     the queue."""
+    # Fast path (runs every few seconds per waiting socket): a retry can only
+    # change anything when a "recent partner" exclusion has lapsed. Without
+    # any recent partners, newcomers already find this user in the queue, so
+    # skip the database entirely.
+    if not get_redis_client().exists(_recent_key(user.id)):
+        return None
     my_request = (
         MatchRequest.objects.filter(user=user, status=MatchRequestStatus.WAITING)
         .order_by("-created_at")

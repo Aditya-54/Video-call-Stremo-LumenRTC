@@ -113,14 +113,27 @@ ASGI_APPLICATION = "config.asgi.application"
 # Database (PostgreSQL via DATABASE_URL) — never used for ephemeral/presence
 # data; that lives in Redis (see CHANNEL_LAYERS / CACHES / matchmaking below).
 # ---------------------------------------------------------------------------
+#
+# Connection pooling (Django 5.1+, psycopg-pool). Under ASGI every request
+# runs in its own thread, so persistent per-thread connections (the old
+# CONN_MAX_AGE=600) piled up until Postgres refused new ones (~200 concurrent
+# users exhausted max_connections=100 in load tests). A bounded pool shares a
+# fixed set of connections per process; when it is busy, requests wait up to
+# DB_POOL_TIMEOUT seconds instead of failing. Size it so that
+# (processes x DB_POOL_MAX_SIZE) stays below Postgres max_connections.
 DATABASES = {
     "default": dj_database_url.parse(
         env(
             "DATABASE_URL",
             "postgres://lumenrtc:lumenrtc@localhost:5432/lumenrtc",
         ),
-        conn_max_age=600,
+        conn_max_age=0,  # required with pooling
     )
+}
+DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
+    "min_size": env_int("DB_POOL_MIN_SIZE", 2),
+    "max_size": env_int("DB_POOL_MAX_SIZE", 20),
+    "timeout": env_int("DB_POOL_TIMEOUT", 10),
 }
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -146,10 +159,19 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ---------------------------------------------------------------------------
 REDIS_URL = env("REDIS_URL", "redis://localhost:6379/0")
 
+# `capacity` is the max queued messages per channel before channels_redis
+# drops new ones. All websockets in one server process share a single Redis
+# list, so the default (100) is effectively a per-process cap: in load tests
+# ~25% of `match_found` events were silently dropped at 300 users matching
+# in a burst. Raise it well above the expected burst per process.
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {"hosts": [REDIS_URL]},
+        "CONFIG": {
+            "hosts": [REDIS_URL],
+            "capacity": env_int("CHANNEL_LAYER_CAPACITY", 1000),
+            "expiry": env_int("CHANNEL_LAYER_EXPIRY_SECONDS", 60),
+        },
     }
 }
 
@@ -172,12 +194,17 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "common.exceptions.handlers.custom_exception_handler",
     "DEFAULT_THROTTLE_CLASSES": (),
     "DEFAULT_THROTTLE_RATES": {
+        "guest": env("THROTTLE_GUEST", "30/min"),
         "login": env("THROTTLE_LOGIN", "5/min"),
         "register": env("THROTTLE_REGISTER", "5/hour"),
         "match_request": env("THROTTLE_MATCH_REQUEST", "10/min"),
         "report": env("THROTTLE_REPORT", "5/hour"),
         "room_create": env("THROTTLE_ROOM_CREATE", "20/hour"),
     },
+    # Number of trusted reverse proxies (load balancer, ngrok, ...) in front
+    # of the app, so per-IP limits use the real client IP from
+    # X-Forwarded-For instead of the proxy's. Set it in production.
+    "NUM_PROXIES": env_int("NUM_PROXIES", 0) or None,
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
 }
