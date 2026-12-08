@@ -4,12 +4,19 @@ __pycache__/
 *$py.class
 venv/
 env/
+.venv/
 .env
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+staticfiles/
+*.sqlite3
 
 # Node
 node_modules/
 npm-debug.log
 yarn-error.log
+*.tsbuildinfo
 
 # Build
 dist/
@@ -23,3 +30,10 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+
+# Logs / local runtime artifacts
+*.log
+dump.rdb
+
+# Claude Code local session/config (not project source)
+.claude/

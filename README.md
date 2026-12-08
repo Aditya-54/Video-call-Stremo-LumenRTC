@@ -1,69 +1,130 @@
-# LumenRTC 
+# LumenRTC
 
-LumenRTC is a peer-to-peer video calling application that leverages local GPU hardware for real-time video enhancement. It utilizes a Python backend for media processing and a React frontend for the user interface.
+## Adaptive Real-Time Communication Platform
 
-## System Architecture
+> Stay connected when the network doesn't.
 
-```mermaid
-graph TD
-    subgraph Client_PC [User's Computer]
-        A[Browser Frontend] <-->|WebRTC Video/Audio| B[Python AI Engine]
-        B <-->|GPU Accleration| C[NVIDIA RTX GPU]
-        B <-->|Socket.io Hardware Stats| D[Signaling Server]
-    end
+LumenRTC is a browser-native real-time communication platform built around
+adaptive Quality of Experience (QoE) control. Rather than attempting to
+deliver maximum video quality at all times, LumenRTC continuously observes
+WebRTC network/media telemetry and adapts video encoding parameters —
+bitrate, resolution, and framerate — to maintain conversational continuity
+under changing network conditions, using a smoothed, hysteresis-based
+policy that avoids visible quality oscillation.
 
-    subgraph Cloud_Infrastructure [Internet]
-        D[Signaling Server] <-->|Room Coordination| E[Other Peer]
-        A <-->|HTTPS| V[Vercel Frontend Host]
-        D <-->|WSS| R[Render Signaling Host]
-    end
+No install. No GPU dependency. Open a URL, allow the camera, and call.
 
-    style C fill:#76b900,stroke:#333,stroke-width:2px,color:white
-    style B fill:#3776ab,stroke:#333,stroke-width:2px,color:white
-    style A fill:#61dafb,stroke:#333,stroke-width:2px,color:black
+## Architecture
+
+```
+                         ┌─────────────────────┐
+                         │       Vercel         │
+                         │ React + TypeScript   │
+                         └──────────┬───────────┘
+                                    │ HTTPS / WSS
+                                    ▼
+                         ┌─────────────────────┐
+                         │   Django Backend     │
+                         │ DRF + Channels (ASGI)│
+                         └──────┬──────┬────────┘
+                                │      │
+                       ┌────────▼─┐  ┌─▼─────────┐
+                       │PostgreSQL│  │   Redis    │
+                       └──────────┘  └────┬───────┘
+                                          │
+                ┌─────────────────────────┼─────────────────────┐
+                ▼                         ▼                     ▼
+            TURN/STUN                  WebRTC                Analytics
+            (coturn)                 media plane            (later phase)
+                                    P2P first, SFU later
 ```
 
-## Setup Instructions
+**Control plane** (Django/DRF/Channels/Redis/PostgreSQL): auth, room and
+session lifecycle, matchmaking, moderation, telemetry aggregation.
+**Media plane** (browser WebRTC + coturn): the actual audio/video transport
+— peer-to-peer, never routed through the backend.
 
-### Prerequisites
-- Python 3.8+
-- Node.js 16+
-- NVIDIA GPU (Recommended) Optional 
+Full breakdown in [`docs/architecture.md`](docs/architecture.md). This is a
+rewrite of an earlier local-GPU-based prototype — see
+[`docs/architecture-evolution.md`](docs/architecture-evolution.md) for why,
+and [`experiments/legacy-v1/`](experiments/legacy-v1/) for what it replaced.
 
+## Features
 
-### Installation
-1. Install Python Dependencies:
-   `pip install -r requirements.txt`
+- Private rooms with shareable invite links
+- Random 1:1 matchmaking with skip/report/block
+- Browser-native WebRTC calling (camera/mic, mute, leave) with clear
+  connection-state UI — no indefinite "Connecting..."
+- An application-level **Adaptive QoE controller**: reads
+  `RTCPeerConnection.getStats()`, smooths it (EWMA), classifies network
+  quality (STABLE → DEGRADING → BAD → CRITICAL → RECOVERING), and adjusts
+  `RTCRtpSender` parameters with hysteresis so quality doesn't oscillate —
+  see [`docs/qoe-engine.md`](docs/qoe-engine.md)
+- An in-call diagnostics dashboard (connection stats, current quality
+  profile, adaptation history) behind an optional panel
+- Redis-backed atomic matchmaking, JWT auth (including pseudonymous guest
+  sessions for random calls), rate limiting, reporting/blocking
+- TURN support via coturn with short-lived issued credentials
+- Structured logging, health/readiness checks
 
-2. Install Frontend Dependencies:
-   `cd client-web`
-   `npm install`
+## Tech stack
 
-3. Install Signaling Server Dependencies:
-   `cd ../signaling`
-   `npm install`
+| | |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS |
+| Backend | Python 3.12, Django, Django REST Framework, Django Channels (ASGI) |
+| Database | PostgreSQL |
+| Realtime/cache | Redis |
+| Media | Browser WebRTC, coturn (TURN/STUN) |
+| Deployment | Vercel (frontend), Docker Compose (local dev), GitHub Actions (CI) |
 
-### Running the Application
-You can use the automated script:
-`./start_app.cmd`
+## Getting started
 
-Or run services manually in separate terminals:
-1. Signaling: `node signaling/server.js`
-2. Backend: `python python_src/main.py`
-3. Frontend: `cd client-web && npm run dev`
+```bash
+git clone <this repo>
+cd Video_AI
+docker compose up --build
+```
 
-### Building Standalone Executable
-To package the application as a single `.exe` file:
-1. Ensure all dependencies are installed.
-2. Run the build script:
-   `python build_exe.py`
-3. The executable will be created in the `dist/` folder as `LumenRTC.exe`.
+- Frontend: http://localhost:5173
+- Backend API: http://localhost:8000/api/
+- TURN and Elasticsearch/Kibana are opt-in: `docker compose --profile turn up`, `docker compose --profile analytics up`
 
+Or run each side natively — see [`backend/README.md`](backend/README.md) and
+`client-web/` (`npm install && npm run dev`).
 
-### 3. AI Engine (User PC)
-- Users download the `.exe` from GitHub Releases.
-- Run it locally to enable GPU acceleration.
+## Documentation
 
-### 3. AI Engine (User PC)
-- Users download the `.exe` from GitHub Releases.
-- Run it locally to enable GPU acceleration.
+- [architecture.md](docs/architecture.md) — system design and why each component exists
+- [architecture-evolution.md](docs/architecture-evolution.md) — v1 → v2 and why
+- [protocol-contract.md](docs/protocol-contract.md) — REST/WebSocket API contract
+- [webRTC.md](docs/webRTC.md) — signaling flow and failure handling
+- [qoe-engine.md](docs/qoe-engine.md) — the adaptive QoE controller
+- [matchmaking.md](docs/matchmaking.md) — Redis-backed atomic pairing
+- [security.md](docs/security.md) — auth, authorization, abuse prevention
+- [scaling.md](docs/scaling.md) — horizontal scaling model
+- [observability.md](docs/observability.md) — logging, health checks, events
+- [deployment.md](docs/deployment.md) — local/prod deployment, CI/CD
+- [experiments.md](docs/experiments.md) — network experiment lab methodology
+- [migration-plan.md](docs/migration-plan.md) — the original audit and phased plan this rewrite followed
+
+## Project layout
+
+```
+backend/        Django control plane (apps/, common/, config/)
+client-web/     React + TypeScript frontend (adaptive QoE engine in src/lib/qoe/)
+docs/           Architecture and design documentation
+experiments/    Network experiment lab + archived v1 prototype
+.github/        CI workflows
+docker-compose.yml
+```
+
+## What's not built yet (honest scope)
+
+- SFU (multi-party calls) — 1:1 P2P only for now; documented as an additive
+  later media-plane component, not built from scratch (see `docs/scaling.md`).
+- Elasticsearch analytics — PostgreSQL is the source of truth; ES is scoped
+  as an optional later aggregation layer, not a day-one dependency.
+- A fully automated baseline-vs-LumenRTC experiment pipeline — the
+  methodology and impairment scripts exist (`experiments/network/`); running
+  it today is a manual process, not a one-command CI job.

@@ -1,0 +1,103 @@
+name: lumenrtc
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: lumenrtc
+      POSTGRES_PASSWORD: lumenrtc
+      POSTGRES_DB: lumenrtc
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lumenrtc"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    command: sh -c "python manage.py migrate --noinput && daphne -b 0.0.0.0 -p 8000 config.asgi:application"
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DJANGO_SECRET_KEY: dev-only-secret-change-in-production
+      DEBUG: "True"
+      ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      DATABASE_URL: postgres://lumenrtc:lumenrtc@postgres:5432/lumenrtc
+      REDIS_URL: redis://redis:6379/0
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      WS_BASE_URL: ws://localhost:8000
+      TURN_SECRET: dev-only-turn-secret
+      TURN_URLS: turn:localhost:3478
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  frontend:
+    build: ./client-web
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000/api
+      VITE_WS_BASE_URL: ws://localhost:8000
+    depends_on:
+      - backend
+    volumes:
+      - ./client-web:/app
+      - /app/node_modules
+
+  # --- optional: `docker compose --profile turn up` ---
+  coturn:
+    image: coturn/coturn:4.6
+    profiles: ["turn"]
+    command: >
+      -n
+      --listening-port=3478
+      --realm=lumenrtc.local
+      --use-auth-secret
+      --static-auth-secret=dev-only-turn-secret
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+
+  # --- optional: `docker compose --profile analytics up` ---
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    profiles: ["analytics"]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.0
+    profiles: ["analytics"]
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    ports:
+      - "5601:5601"
+    depends_on:
+      - elasticsearch
+
+volumes:
+  postgres_data:

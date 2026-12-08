@@ -1,0 +1,225 @@
+import { useState, type FormEvent } from 'react';
+import { Video, Users, ArrowRight, Plus, Hash, Loader2 } from 'lucide-react';
+import clsx from 'clsx';
+import { twMerge } from 'tailwind-merge';
+import { useAuth } from '@/hooks/useAuth';
+import { createRoom, joinRoom } from '@/services/api';
+
+interface CreateJoinRoomProps {
+  onJoined: (roomCode: string, displayName: string, sessionId: string | null) => void;
+  isEmbedded?: boolean;
+}
+
+/** Private-room create/join flow. Rewired from the legacy Lobby.jsx to call
+ * the real REST endpoints (`POST /api/rooms/`, `POST /api/rooms/{code}/join/`)
+ * instead of generating a client-side room code — guests are authenticated
+ * transparently on first use via `POST /api/auth/guest/`. */
+export default function CreateJoinRoom({ onJoined, isEmbedded = false }: CreateJoinRoomProps) {
+  const [activeTab, setActiveTab] = useState<'join' | 'create'>('join');
+  const [displayName, setDisplayName] = useState('');
+  const [roomCode, setRoomCode] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { isAuthenticated, continueAsGuest } = useAuth();
+
+  async function ensureAuthenticated(): Promise<boolean> {
+    if (isAuthenticated) return true;
+    const user = await continueAsGuest();
+    return user !== null;
+  }
+
+  async function handleJoinSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!displayName || !roomCode) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      if (!(await ensureAuthenticated())) throw new Error('Could not start a session.');
+      const res = await joinRoom(roomCode.trim().toUpperCase());
+      onJoined(res.room_code, displayName, res.session_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not join that room.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleCreateSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!displayName) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      if (!(await ensureAuthenticated())) throw new Error('Could not start a session.');
+      const room = await createRoom();
+      // Creator is alone until someone else joins — no session exists yet
+      // (see docs/protocol-contract.md); CallView picks it up later via
+      // useWebRTC's sessionIdFromPeer once the second participant arrives.
+      onJoined(room.room_code, displayName, null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create a room.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className={clsx(
+        'flex flex-col items-center justify-center p-4 transition-all w-full',
+        !isEmbedded && 'min-h-screen bg-gray-900 text-white',
+      )}
+    >
+      <div
+        className={twMerge(
+          'bg-gray-800 rounded-2xl w-full max-w-md border border-gray-700 overflow-hidden',
+          !isEmbedded && 'shadow-2xl',
+          isEmbedded && 'bg-gray-900/80 backdrop-blur-xl border-gray-600 shadow-[0_0_50px_rgba(0,0,0,0.5)]',
+        )}
+      >
+        <div className="flex border-b border-gray-700 bg-gray-800/50" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'join'}
+            onClick={() => setActiveTab('join')}
+            className={clsx(
+              'flex-1 py-4 text-sm font-semibold transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
+              activeTab === 'join'
+                ? 'bg-gray-700/50 text-white border-b-2 border-blue-500'
+                : 'text-gray-400 hover:text-white hover:bg-gray-700/30',
+            )}
+          >
+            <Hash className="w-4 h-4" aria-hidden="true" />
+            Join Room
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'create'}
+            onClick={() => setActiveTab('create')}
+            className={clsx(
+              'flex-1 py-4 text-sm font-semibold transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400',
+              activeTab === 'create'
+                ? 'bg-gray-700/50 text-white border-b-2 border-green-500'
+                : 'text-gray-400 hover:text-white hover:bg-gray-700/30',
+            )}
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Create Room
+          </button>
+        </div>
+
+        <div className="p-8">
+          <div className="flex items-center justify-center mb-8">
+            <div
+              className={clsx(
+                'p-3 rounded-full mr-3 shadow-lg transition-colors',
+                activeTab === 'join' ? 'bg-blue-600 shadow-blue-500/20' : 'bg-green-600 shadow-green-500/20',
+              )}
+            >
+              <Video className="w-8 h-8 text-white" aria-hidden="true" />
+            </div>
+            <h1 className="text-3xl font-bold text-white">{activeTab === 'join' ? 'Join Call' : 'New Call'}</h1>
+          </div>
+
+          {error && (
+            <div role="alert" className="mb-4 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
+              {error}
+            </div>
+          )}
+
+          {activeTab === 'join' ? (
+            <form onSubmit={handleJoinSubmit} className="space-y-6">
+              <div>
+                <label htmlFor="join-name" className="block text-xs font-medium text-gray-400 mb-1 uppercase tracking-wider">
+                  Display Name
+                </label>
+                <div className="relative">
+                  <Users className="absolute left-3 top-3 w-5 h-5 text-gray-500" aria-hidden="true" />
+                  <input
+                    id="join-name"
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Enter your name"
+                    className="w-full pl-10 pr-4 py-3 bg-gray-900/50 border border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all text-white placeholder-gray-600"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="join-code" className="block text-xs font-medium text-gray-400 mb-1 uppercase tracking-wider">
+                  Room Code
+                </label>
+                <div className="relative">
+                  <Hash className="absolute left-3 top-3 w-5 h-5 text-gray-500" aria-hidden="true" />
+                  <input
+                    id="join-code"
+                    type="text"
+                    value={roomCode}
+                    onChange={(e) => setRoomCode(e.target.value)}
+                    placeholder="e.g. AB12"
+                    className="w-full pl-10 pr-4 py-3 bg-gray-900/50 border border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all text-white placeholder-gray-600"
+                    required
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full flex items-center justify-center py-3 px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg font-semibold text-lg transition-transform transform hover:scale-[1.02] shadow-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+              >
+                {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : (
+                  <>
+                    Join Now
+                    <ArrowRight className="ml-2 w-5 h-5" aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleCreateSubmit} className="space-y-6">
+              <div>
+                <label htmlFor="create-name" className="block text-xs font-medium text-gray-400 mb-1 uppercase tracking-wider">
+                  Your Name
+                </label>
+                <div className="relative">
+                  <Users className="absolute left-3 top-3 w-5 h-5 text-gray-500" aria-hidden="true" />
+                  <input
+                    id="create-name"
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Enter your name"
+                    className="w-full pl-10 pr-4 py-3 bg-gray-900/50 border border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition-all text-white placeholder-gray-600"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 bg-gray-900/50 rounded-lg border border-gray-700 text-center">
+                <p className="text-gray-400 text-sm mb-1">A secure room code will be generated for you.</p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full flex items-center justify-center py-3 px-4 bg-green-600 hover:bg-green-700 disabled:opacity-60 rounded-lg font-semibold text-lg transition-transform transform hover:scale-[1.02] shadow-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-300"
+              >
+                {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : (
+                  <>
+                    Start Meeting
+                    <ArrowRight className="ml-2 w-5 h-5" aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

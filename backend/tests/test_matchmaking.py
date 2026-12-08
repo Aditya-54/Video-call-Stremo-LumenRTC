@@ -1,0 +1,121 @@
+from __future__ import annotations
+
+import concurrent.futures
+import uuid
+
+import pytest
+from django.db import connection
+
+from apps.matchmaking.models import MatchRequest, MatchRequestStatus
+from apps.matchmaking.services import request_match
+from apps.rooms.models import Room
+from apps.sessions.models import Session
+from apps.users.models import User
+from common.utils.redis_client import get_redis_client
+
+
+def _redis_available() -> bool:
+    try:
+        return get_redis_client().ping()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+requires_redis = pytest.mark.skipif(
+    not _redis_available(), reason="requires a reachable Redis (REDIS_URL)"
+)
+
+
+@pytest.fixture(autouse=True)
+def _clean_queue(settings):
+    if _redis_available():
+        get_redis_client().delete(settings.MATCHMAKING_QUEUE_KEY)
+    yield
+    if _redis_available():
+        get_redis_client().delete(settings.MATCHMAKING_QUEUE_KEY)
+
+
+@requires_redis
+@pytest.mark.django_db
+def test_two_sequential_requests_are_paired_exactly_once():
+    user_a = User.objects.create_user(username="a", password="pass12345")
+    user_b = User.objects.create_user(username="b", password="pass12345")
+
+    outcome_a = request_match(user_a)
+    assert outcome_a.status == "searching"
+    assert (
+        MatchRequest.objects.get(id=outcome_a.match_request_id).status == MatchRequestStatus.WAITING
+    )
+
+    outcome_b = request_match(user_b)
+    assert outcome_b.status == "searching"
+
+    req_a = MatchRequest.objects.get(id=outcome_a.match_request_id)
+    req_b = MatchRequest.objects.get(id=outcome_b.match_request_id)
+    assert req_a.status == MatchRequestStatus.MATCHED
+    assert req_b.status == MatchRequestStatus.MATCHED
+    assert req_a.matched_session_id == req_b.matched_session_id
+    assert Session.objects.count() == 1
+    assert Room.objects.count() == 1
+
+    session = req_a.matched_session
+    matched_user_ids = set(session.participants.values_list("user_id", flat=True))
+    assert matched_user_ids == {user_a.id, user_b.id}
+
+
+@requires_redis
+@pytest.mark.django_db
+def test_a_lone_requester_keeps_searching():
+    user = User.objects.create_user(username="solo", password="pass12345")
+    outcome = request_match(user)
+    assert outcome.status == "searching"
+    assert Session.objects.count() == 0
+
+
+@requires_redis
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_match_requests_never_double_match():
+    """The core atomicity guarantee: fire many concurrent match requests (10
+    pairs = 20 users) from separate threads and assert that Redis's atomic
+    Lua pairing never lets two threads both "win" the same candidate, and no
+    user ends up in more than one session.
+
+    Uses transaction=True (real commits, not a wrapped-and-rolled-back test
+    transaction) because each worker thread gets its own DB connection and
+    must actually see rows committed by other threads.
+    """
+    pair_count = 10
+    users = [
+        User.objects.create_user(username=f"race-{uuid.uuid4().hex[:8]}", password="pass12345")
+        for _ in range(pair_count * 2)
+    ]
+
+    results: list = []
+
+    def _worker(user):
+        try:
+            return request_match(user)
+        finally:
+            connection.close()  # each thread must not leak/share connections
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=pair_count * 2) as pool:
+        futures = [pool.submit(_worker, u) for u in users]
+        for f in concurrent.futures.as_completed(futures):
+            results.append(f.result())
+
+    connection.close()
+
+    # Invariant 1: exactly pair_count sessions/rooms were created — no more,
+    # no fewer. If two threads had both "won" the same candidate we'd see
+    # more sessions than pairs, or a user matched into two different ones.
+    assert Session.objects.count() == pair_count
+    assert Room.objects.count() == pair_count
+
+    # Invariant 2: every user was matched exactly once (no double-matching).
+    all_user_ids_in_sessions = list(Session.objects.values_list("participants__user_id", flat=True))
+    assert len(all_user_ids_in_sessions) == len(set(all_user_ids_in_sessions)) == pair_count * 2
+
+    # Invariant 3: every session has exactly two distinct participants.
+    for session in Session.objects.prefetch_related("participants"):
+        participant_ids = {p.user_id for p in session.participants.all()}
+        assert len(participant_ids) == 2
