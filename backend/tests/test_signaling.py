@@ -42,6 +42,16 @@ def _create_room_with_creator() -> tuple[Room, User]:
     return room, user
 
 
+async def _assert_rejected(communicator: WebsocketCommunicator, code: int) -> None:
+    """Rejections accept the handshake and then close with the contract's
+    44xx code; closing before accept would surface as a bare 1006 in browsers.
+    """
+    connected, _ = await communicator.connect()
+    assert connected is True
+    message = await communicator.receive_output()
+    assert message == {"type": "websocket.close", "code": code}
+
+
 @database_sync_to_async
 def _create_user(prefix: str) -> User:
     return User.objects.create_user(
@@ -53,9 +63,7 @@ def _create_user(prefix: str) -> User:
 async def test_room_ws_rejects_missing_token():
     room, _ = await _create_room_with_creator()
     communicator = WebsocketCommunicator(_app(), f"/ws/rooms/{room.room_code}/")
-    connected, close_code = await communicator.connect()
-    assert connected is False
-    assert close_code == 4401
+    await _assert_rejected(communicator, 4401)
     await communicator.disconnect()
 
 
@@ -65,9 +73,7 @@ async def test_room_ws_rejects_invalid_token():
     communicator = WebsocketCommunicator(
         _app(), f"/ws/rooms/{room.room_code}/?token=not-a-real-token"
     )
-    connected, close_code = await communicator.connect()
-    assert connected is False
-    assert close_code == 4401
+    await _assert_rejected(communicator, 4401)
     await communicator.disconnect()
 
 
@@ -77,9 +83,7 @@ async def test_room_ws_rejects_non_participant():
     outsider = await _create_user("outsider")
     token = await _token(outsider)
     communicator = WebsocketCommunicator(_app(), f"/ws/rooms/{room.room_code}/?token={token}")
-    connected, close_code = await communicator.connect()
-    assert connected is False
-    assert close_code == 4403
+    await _assert_rejected(communicator, 4403)
     await communicator.disconnect()
 
 
@@ -121,9 +125,7 @@ async def test_room_ws_accepts_participant_and_survives_unknown_message_type():
 @pytest.mark.django_db(transaction=True)
 async def test_matchmaking_ws_rejects_missing_token():
     communicator = WebsocketCommunicator(_app(), "/ws/matchmaking/")
-    connected, close_code = await communicator.connect()
-    assert connected is False
-    assert close_code == 4401
+    await _assert_rejected(communicator, 4401)
     await communicator.disconnect()
 
 
@@ -136,4 +138,13 @@ async def test_matchmaking_ws_sends_queue_joined_on_connect():
     assert connected is True
     response = await communicator.receive_json_from()
     assert response == {"type": "queue_joined", "payload": {}}
+    await communicator.disconnect()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_room_ws_rejects_unknown_room_with_4404():
+    user = await _create_user("lost")
+    token = await _token(user)
+    communicator = WebsocketCommunicator(_app(), f"/ws/rooms/nosuchroom/?token={token}")
+    await _assert_rejected(communicator, 4404)
     await communicator.disconnect()

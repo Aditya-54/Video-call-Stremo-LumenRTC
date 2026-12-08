@@ -10,7 +10,7 @@ interface SignalingLike {
  * Thin reactive wrapper around any of the typed signaling clients
  * (RoomSignaling / MatchmakingSignaling / SessionSignaling) that exposes
  * their transport-level connection state (IDLE/CONNECTING/OPEN/
- * RECONNECTING/CLOSED/AUTH_FAILED) as React state, for UI that wants to
+ * RECONNECTING/CLOSED/AUTH_FAILED/REJECTED) as React state, for UI that wants to
  * show "reconnecting to server…" independent of the higher-level call/
  * matchmaking state machines.
  *

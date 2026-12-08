@@ -29,7 +29,13 @@ class ValidatingJsonWebsocketConsumer(AsyncJsonWebsocketConsumer):
 
     allowed_client_types: frozenset[str] = frozenset()
 
+    # Set by `reject()` in consumers.py: the socket was accepted only to
+    # deliver a 44xx close code, so anything the client sends is dropped.
+    rejected: bool = False
+
     async def receive(self, text_data=None, bytes_data=None, **kwargs) -> None:
+        if self.rejected:
+            return
         if bytes_data is not None:
             await self.send_error("UNSUPPORTED_FRAME", "Binary frames are not supported.")
             return

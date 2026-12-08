@@ -1,10 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Loader2, Shuffle, X, Flag, ShieldOff } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useMatchmaking } from '@/hooks/useMatchmaking';
 
 interface MatchmakingViewProps {
   onMatched: (roomCode: string, sessionId: string | null) => void;
+  /** Start searching immediately (used after "Next" in a call). */
+  autoStart?: boolean;
 }
 
 const STATUS_COPY: Record<string, string> = {
@@ -23,7 +25,7 @@ const STATUS_COPY: Record<string, string> = {
 /** Random-matchmaking entry screen: drives useMatchmaking's explicit state
  * machine and hands off to CallView (via onMatched) once a room_code
  * arrives from the `match_found` WebSocket push. */
-export default function MatchmakingView({ onMatched }: MatchmakingViewProps) {
+export default function MatchmakingView({ onMatched, autoStart = false }: MatchmakingViewProps) {
   const { isAuthenticated, continueAsGuest } = useAuth();
   const { status, roomCode, sessionId, error, startSearching, cancelSearching, reset } = useMatchmaking();
 
@@ -40,6 +42,15 @@ export default function MatchmakingView({ onMatched }: MatchmakingViewProps) {
     }
     await startSearching();
   }
+
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current || status !== 'IDLE') return;
+    autoStartedRef.current = true;
+    void handleStart();
+    // handleStart is recreated every render; run once per mount only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, status]);
 
   const isSearching = status === 'SEARCHING' || status === 'SKIPPING';
 

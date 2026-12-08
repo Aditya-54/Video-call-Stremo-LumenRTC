@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WebRTCManager, MediaDeviceManager, MediaAccessError } from '@/services/webrtc';
-import { RoomSignaling } from '@/services/websocket';
+import { RoomSignaling, rejectionMessage } from '@/services/websocket';
 import { buildIceServers } from '@/lib/webrtc/iceServers';
 import type { ConnectionBannerState } from '@/types/callSession';
 
@@ -165,6 +165,17 @@ export function useWebRTC(roomCode: string | null): UseWebRTCResult {
 
       signaling.onPeerLeft(() => {
         if (!cancelled) setBannerState('PEER_DISCONNECTED');
+      });
+
+      // The server refused this socket (expired login, not a participant,
+      // room gone): it will not reconnect, so tell the user why.
+      signaling.onStateChange((state) => {
+        if (cancelled) return;
+        if (state === 'AUTH_FAILED' || state === 'REJECTED') {
+          if (peerTimeoutRef.current) clearTimeout(peerTimeoutRef.current);
+          setErrorMessage(rejectionMessage(signaling.lastCloseCode));
+          setBannerState('FAILED');
+        }
       });
 
       signaling.onError(({ message }) => {

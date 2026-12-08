@@ -1,7 +1,9 @@
 """Channels consumers for the three websocket routes in
 docs/protocol-contract.md.
 
-All three enforce, in `connect()`, before ever calling `self.accept()`:
+All three enforce, in `connect()`, before joining any group (rejections
+use `reject()`, which accepts then closes so the 44xx code reaches the
+browser):
   1. A valid JWT was resolved to a real user by JWTAuthMiddleware
      (else close(4401), per contract).
   2. The user is an actual participant of the room/session they're
@@ -30,6 +32,22 @@ CLOSE_NOT_FOUND = 4404
 CLOSE_FORBIDDEN = 4403
 
 
+async def reject(consumer, code: int) -> None:
+    """Refuse a connection with one of the contract's 44xx close codes.
+
+    Closing *before* `accept()` makes the ASGI server refuse the HTTP
+    upgrade itself (Daphne answers `403 Access denied`), so the browser only
+    ever sees a generic 1006 and the custom code is lost. Accepting first
+    and then closing delivers the real close frame, letting the frontend
+    tell auth/membership/not-found failures (terminal) apart from transient
+    network drops (retryable). No group is joined and no message is
+    relayed before the close, so accepting briefly grants nothing.
+    """
+    consumer.rejected = True
+    await consumer.accept()
+    await consumer.close(code=code)
+
+
 class RoomConsumer(ValidatingJsonWebsocketConsumer):
     """`/ws/rooms/{room_code}/` — relays offer/answer/ice_candidate opaquely
     between the (at most two, for private rooms) active participants.
@@ -40,18 +58,18 @@ class RoomConsumer(ValidatingJsonWebsocketConsumer):
     async def connect(self) -> None:
         user = self.scope.get("user")
         if user is None or not user.is_authenticated:
-            await self.close(code=CLOSE_UNAUTHENTICATED)
+            await reject(self, CLOSE_UNAUTHENTICATED)
             return
 
         room_code = self.scope["url_route"]["kwargs"]["room_code"]
         room = await self._get_active_room(room_code)
         if room is None:
-            await self.close(code=CLOSE_NOT_FOUND)
+            await reject(self, CLOSE_NOT_FOUND)
             return
 
         is_participant = await self._is_active_participant(room, user)
         if not is_participant:
-            await self.close(code=CLOSE_FORBIDDEN)
+            await reject(self, CLOSE_FORBIDDEN)
             return
 
         self.room_id = room.id
@@ -174,7 +192,7 @@ class MatchmakingConsumer(ValidatingJsonWebsocketConsumer):
     async def connect(self) -> None:
         user = self.scope.get("user")
         if user is None or not user.is_authenticated:
-            await self.close(code=CLOSE_UNAUTHENTICATED)
+            await reject(self, CLOSE_UNAUTHENTICATED)
             return
 
         self.user = user
@@ -213,16 +231,16 @@ class SessionConsumer(ValidatingJsonWebsocketConsumer):
     async def connect(self) -> None:
         user = self.scope.get("user")
         if user is None or not user.is_authenticated:
-            await self.close(code=CLOSE_UNAUTHENTICATED)
+            await reject(self, CLOSE_UNAUTHENTICATED)
             return
 
         session_id = self.scope["url_route"]["kwargs"]["session_id"]
         is_participant = await self._is_participant(session_id, user)
         if is_participant is None:
-            await self.close(code=CLOSE_NOT_FOUND)
+            await reject(self, CLOSE_NOT_FOUND)
             return
         if not is_participant:
-            await self.close(code=CLOSE_FORBIDDEN)
+            await reject(self, CLOSE_FORBIDDEN)
             return
 
         self.session_id = session_id

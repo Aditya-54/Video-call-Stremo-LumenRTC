@@ -1,4 +1,4 @@
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Activity } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Activity, PictureInPicture2, SkipForward } from 'lucide-react';
 
 interface CallControlsProps {
   isMuted: boolean;
@@ -8,6 +8,10 @@ interface CallControlsProps {
   onLeave: () => void;
   onToggleDiagnostics: () => void;
   diagnosticsOpen: boolean;
+  selfViewHidden: boolean;
+  onToggleSelfView: () => void;
+  /** Present only for random-match calls. */
+  onNext?: () => void;
 }
 
 /** In-call action bar. All controls are real <button> elements (keyboard
@@ -22,9 +26,12 @@ export default function CallControls({
   onLeave,
   onToggleDiagnostics,
   diagnosticsOpen,
+  selfViewHidden,
+  onToggleSelfView,
+  onNext,
 }: CallControlsProps) {
   return (
-    <div className="h-20 bg-gray-800 border-t border-gray-700 flex items-center justify-center gap-4 sm:gap-6 px-4">
+    <div className="h-20 bg-gray-950 flex items-center justify-center gap-4 sm:gap-6 px-4">
       <button
         type="button"
         onClick={onToggleMute}
@@ -40,7 +47,8 @@ export default function CallControls({
       <button
         type="button"
         onClick={onLeave}
-        aria-label="Leave call"
+        aria-label="End call"
+        title="End call"
         className="p-4 rounded-full bg-red-600 hover:bg-red-700 transition-all transform hover:scale-110 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
       >
         <PhoneOff className="text-white w-6 h-6" aria-hidden="true" />
@@ -60,6 +68,19 @@ export default function CallControls({
 
       <button
         type="button"
+        onClick={onToggleSelfView}
+        aria-pressed={selfViewHidden}
+        aria-label={selfViewHidden ? 'Show your self view' : 'Hide your self view'}
+        title={selfViewHidden ? 'Show yourself' : 'Hide yourself'}
+        className={`p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+          selfViewHidden ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-700 hover:bg-gray-600'
+        }`}
+      >
+        <PictureInPicture2 className="text-white" aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
         onClick={onToggleDiagnostics}
         aria-pressed={diagnosticsOpen}
         aria-label={diagnosticsOpen ? 'Hide connection diagnostics' : 'Show connection diagnostics'}
@@ -69,6 +90,19 @@ export default function CallControls({
       >
         <Activity className="text-white" aria-hidden="true" />
       </button>
+
+      {onNext && (
+        <button
+          type="button"
+          onClick={onNext}
+          aria-label="Skip to the next person"
+          title="Next person"
+          className="flex items-center gap-2 rounded-full bg-purple-600 px-5 py-3 font-semibold text-white transition-all hover:bg-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+        >
+          <SkipForward className="h-5 w-5" aria-hidden="true" />
+          <span className="hidden sm:inline">Next</span>
+        </button>
+      )}
     </div>
   );
 }

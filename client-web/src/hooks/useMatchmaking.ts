@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { cancelMatch, requestMatch, reportSession, blockUser, type ReportReason } from '@/services/api';
-import { MatchmakingSignaling } from '@/services/websocket';
+import { MatchmakingSignaling, rejectionMessage } from '@/services/websocket';
 import { canTransitionMatchmaking, type MatchmakingState } from '@/types/matchmaking';
 
 interface State {
@@ -86,6 +86,15 @@ export function useMatchmaking(): UseMatchmakingResult {
       });
       signaling.onCancelled(() => {
         dispatch({ type: 'TRANSITION', to: 'IDLE' });
+      });
+      // The server refused the socket (e.g. expired login). It will not
+      // reconnect, so leave the queue and show the reason.
+      signaling.onStateChange((connState) => {
+        if (connState !== 'AUTH_FAILED' && connState !== 'REJECTED') return;
+        if (signalingRef.current !== signaling) return;
+        teardownSignaling();
+        void cancelMatch().catch(() => {});
+        dispatch({ type: 'TRANSITION', to: 'ERROR', error: rejectionMessage(signaling.lastCloseCode) });
       });
       await signaling.connect();
       if (signaling.connectionState !== 'OPEN') {

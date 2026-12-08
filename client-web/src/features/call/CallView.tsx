@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { VideoOff, Copy, Check } from 'lucide-react';
+import { Copy, Check, SkipForward, UserX } from 'lucide-react';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useAdaptiveQuality } from '@/hooks/useAdaptiveQuality';
 import ConnectionBanner from './ConnectionBanner';
 import CallControls from './CallControls';
 import PeerConnectedToast from './PeerConnectedToast';
 import ShareRoomCode from './ShareRoomCode';
+import SelfViewTile, { Avatar } from './SelfViewTile';
 import DiagnosticsPanel from '@/features/telemetry/DiagnosticsPanel';
 
 const CONNECTED_TOAST_DURATION_MS = 3000;
@@ -20,9 +21,11 @@ interface CallViewProps {
    * second participant joins and the room's `peer_joined` event carries it. */
   sessionId?: string | null;
   onLeave: () => void;
+  /** Random-match calls only: leave and look for the next person. */
+  onNext?: () => void;
 }
 
-export default function CallView({ roomCode, displayName, sessionId = null, onLeave }: CallViewProps) {
+export default function CallView({ roomCode, displayName, sessionId = null, onLeave, onNext }: CallViewProps) {
   const {
     localStream,
     remoteStream,
@@ -42,7 +45,8 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
   // differentiator, so its live stats should be visible during a call, not
   // hidden behind a toggle the viewer has to discover. Still dismissible.
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(true);
-  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [selfViewHidden, setSelfViewHidden] = useState(false);
+  const stageLocalVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const pc = bannerState === 'CALL_ENDED' || bannerState === 'FAILED' ? null : getPeerConnection();
   const effectiveSessionId = sessionId ?? sessionIdFromPeer;
@@ -71,9 +75,15 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
     return () => clearTimeout(timer);
   }, [bannerState]);
 
+  // Meet-style stage: while nobody else is here, your own camera fills the
+  // screen; once the other participant's video arrives they take the stage
+  // and you shrink to a floating tile in the corner.
+  const peerOnStage =
+    remoteStream !== null && bannerState !== 'PEER_DISCONNECTED' && bannerState !== 'CALL_ENDED';
+
   useEffect(() => {
-    if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
-  }, [localStream]);
+    if (stageLocalVideoRef.current) stageLocalVideoRef.current.srcObject = localStream;
+  }, [localStream, peerOnStage, isVideoOff]);
 
   useEffect(() => {
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
@@ -83,6 +93,13 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
     leave();
     onLeave();
   };
+
+  const handleNext = onNext
+    ? () => {
+        leave();
+        onNext();
+      }
+    : undefined;
 
   return (
     <div className="flex h-screen bg-black overflow-hidden relative">
@@ -102,36 +119,68 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
 
         <DiagnosticsPanel store={store} open={diagnosticsOpen} />
 
-        <div className="flex-1 relative bg-black flex items-center justify-center">
-          <video
-            ref={remoteVideoRef}
-            autoPlay
-            playsInline
-            className="w-full h-full object-contain"
-            aria-label="Remote participant video"
-          />
-          {bannerState === 'WAITING_FOR_PEER' && <ShareRoomCode roomCode={roomCode} />}
-          {bannerState !== 'CONNECTED' && bannerState !== 'WAITING_FOR_PEER' && (
-            <div className="absolute inset-0 flex items-center justify-center text-gray-500">
-              <div className="animate-pulse text-sm">Waiting for video…</div>
-            </div>
-          )}
-
-          <div className="absolute bottom-4 right-4 w-32 h-24 sm:w-48 sm:h-36 bg-gray-800 rounded-xl overflow-hidden shadow-2xl border border-gray-700">
+        <div className="flex-1 relative bg-gray-950 p-2 sm:p-3 min-h-0">
+          <div className="relative h-full w-full overflow-hidden rounded-2xl bg-gray-900">
+            {/* Kept mounted so the remote stream attaches as soon as it arrives. */}
             <video
-              ref={localVideoRef}
+              ref={remoteVideoRef}
               autoPlay
               playsInline
-              muted
-              className={`w-full h-full object-cover transform scale-x-[-1] ${isVideoOff ? 'hidden' : ''}`}
-              aria-label="Your own video preview"
+              className={`h-full w-full object-cover ${peerOnStage ? '' : 'hidden'}`}
+              aria-label="Remote participant video"
             />
-            {isVideoOff && (
-              <div className="w-full h-full flex items-center justify-center text-gray-500 bg-gray-900">
-                <VideoOff className="w-8 h-8" aria-hidden="true" />
+
+            {!peerOnStage && (
+              <>
+                {isVideoOff ? (
+                  <Avatar name={displayName} size="lg" />
+                ) : (
+                  <video
+                    ref={stageLocalVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="h-full w-full scale-x-[-1] object-cover"
+                    aria-label="Your own video preview"
+                  />
+                )}
+                <div className="absolute bottom-3 left-4 text-sm font-medium text-white drop-shadow-md">You</div>
+                {bannerState === 'WAITING_FOR_PEER' && !handleNext && <ShareRoomCode roomCode={roomCode} />}
+              </>
+            )}
+
+            {bannerState === 'PEER_DISCONNECTED' && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                <div className="mx-4 flex max-w-xs flex-col items-center gap-4 rounded-2xl border border-gray-700 bg-gray-900/95 px-8 py-8 text-center shadow-2xl">
+                  <UserX className="h-10 w-10 text-gray-400" aria-hidden="true" />
+                  <p className="text-lg font-semibold text-white">The other person left</p>
+                  {handleNext ? (
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      className="flex items-center gap-2 rounded-lg bg-purple-600 px-5 py-2.5 font-semibold text-white transition-colors hover:bg-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+                    >
+                      <SkipForward className="h-5 w-5" aria-hidden="true" />
+                      Find next person
+                    </button>
+                  ) : (
+                    <p className="text-sm text-gray-400">They can rejoin with the room code, or you can end the call.</p>
+                  )}
+                </div>
               </div>
             )}
-            <div className="absolute bottom-1 left-2 text-xs font-semibold text-white/80 drop-shadow-md">You</div>
+
+            {peerOnStage && (
+              <SelfViewTile
+                stream={localStream}
+                displayName={displayName}
+                isMuted={isMuted}
+                isVideoOff={isVideoOff}
+                hidden={selfViewHidden}
+                onHide={() => setSelfViewHidden(true)}
+                onShow={() => setSelfViewHidden(false)}
+              />
+            )}
           </div>
         </div>
 
@@ -143,6 +192,9 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
           onLeave={handleLeave}
           onToggleDiagnostics={() => setDiagnosticsOpen((v) => !v)}
           diagnosticsOpen={diagnosticsOpen}
+          selfViewHidden={selfViewHidden}
+          onToggleSelfView={() => setSelfViewHidden((v) => !v)}
+          onNext={handleNext}
         />
       </div>
     </div>

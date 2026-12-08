@@ -30,6 +30,10 @@ export class RoomSignaling {
     return this.client.connectionState;
   }
 
+  get lastCloseCode() {
+    return this.client.lastCloseCode;
+  }
+
   onStateChange(listener: Parameters<SignalingClient['onStateChange']>[0]) {
     return this.client.onStateChange(listener);
   }

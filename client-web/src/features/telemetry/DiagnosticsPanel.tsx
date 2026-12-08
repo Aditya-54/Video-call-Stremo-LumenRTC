@@ -17,9 +17,9 @@ const NETWORK_STATE_TONE: Record<string, string> = {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between text-sm py-1">
-      <span className="text-gray-400">{label}</span>
-      <span className="font-mono text-gray-100">{value}</span>
+    <div className="flex justify-between gap-3 text-sm py-1">
+      <span className="shrink-0 text-gray-400">{label}</span>
+      <span className="min-w-0 truncate text-right font-mono text-gray-100" title={value}>{value}</span>
     </div>
   );
 }
@@ -42,7 +42,7 @@ export default function DiagnosticsPanel({ store, open }: DiagnosticsPanelProps)
 
   if (!tick) {
     return (
-      <div className="absolute bottom-24 right-4 z-20 w-80 max-w-[calc(100vw-2rem)] bg-gray-900/95 border border-gray-700 rounded-xl p-4 text-gray-400 text-sm backdrop-blur-md">
+      <div className="fixed top-16 right-4 z-20 box-border w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-10rem)] overflow-y-auto overflow-x-hidden bg-gray-900/95 border border-gray-700 rounded-xl p-4 text-gray-400 text-sm backdrop-blur-md">
         Gathering connection stats…
       </div>
     );
@@ -53,7 +53,7 @@ export default function DiagnosticsPanel({ store, open }: DiagnosticsPanelProps)
 
   return (
     <div
-      className="absolute bottom-24 right-4 z-20 w-80 max-w-[calc(100vw-2rem)] bg-gray-900/95 border border-gray-700 rounded-xl p-4 backdrop-blur-md shadow-2xl text-white"
+      className="fixed top-16 right-4 z-20 box-border w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-10rem)] overflow-y-auto overflow-x-hidden bg-gray-900/95 border border-gray-700 rounded-xl p-4 backdrop-blur-md shadow-2xl text-white"
       role="region"
       aria-label="Connection diagnostics"
     >
@@ -73,8 +73,8 @@ export default function DiagnosticsPanel({ store, open }: DiagnosticsPanelProps)
 
       <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">QoE</h3>
       <Stat label="Score" value={tick.qoe.score.toFixed(2)} />
-      <div className="flex justify-between text-sm py-1">
-        <span className="text-gray-400">Network state</span>
+      <div className="flex justify-between gap-3 text-sm py-1">
+        <span className="shrink-0 text-gray-400">Network state</span>
         <span className={`font-mono font-semibold ${NETWORK_STATE_TONE[tick.networkState] ?? 'text-gray-200'}`}>
           {tick.networkState}
         </span>

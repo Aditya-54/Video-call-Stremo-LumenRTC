@@ -5,13 +5,36 @@ import type { WsEnvelope } from '@/types/websocket';
  * (docs/protocol-contract.md: "WebSocket auth"). */
 export const WS_CLOSE_AUTH_FAILED = 4401;
 
+/** Any 4xxx close (4401 auth, 4403 not a participant, 4404 room/session
+ * gone) is terminal for that connection per the contract: retrying the same
+ * URL cannot succeed, so the client must not auto-reconnect. */
+export function isTerminalCloseCode(code: number): boolean {
+  return code >= 4000 && code <= 4999;
+}
+
+/** User-facing explanation for a terminal (4xxx) close. */
+export function rejectionMessage(code: number | null): string {
+  switch (code) {
+    case WS_CLOSE_AUTH_FAILED:
+      return 'Your session has expired. Refresh the page to start a new one.';
+    case 4403:
+      return "You can't join this room. It may be full, or you're not one of its participants.";
+    case 4404:
+      return "This room doesn't exist or has expired.";
+    default:
+      return 'The server refused the connection.';
+  }
+}
+
 export type SignalingConnectionState =
   | 'IDLE'
   | 'CONNECTING'
   | 'OPEN'
   | 'RECONNECTING'
   | 'CLOSED'
-  | 'AUTH_FAILED';
+  | 'AUTH_FAILED'
+  /** Closed with 4403/4404 (or another 4xxx): not allowed in, or gone. */
+  | 'REJECTED';
 
 export type SignalingListener = (message: WsEnvelope) => void;
 export type ConnectionStateListener = (state: SignalingConnectionState) => void;
@@ -33,6 +56,7 @@ export class SignalingClient {
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private manuallyClosed = false;
+  private closeCode: number | null = null;
   private readonly messageListeners = new Set<SignalingListener>();
   private readonly stateListeners = new Set<ConnectionStateListener>();
   private readonly outboxWhileConnecting: WsEnvelope[] = [];
@@ -46,6 +70,11 @@ export class SignalingClient {
 
   get connectionState(): SignalingConnectionState {
     return this.state;
+  }
+
+  /** Code of the most recent close event, or null if never closed. */
+  get lastCloseCode(): number | null {
+    return this.closeCode;
   }
 
   async connect(): Promise<void> {
@@ -101,9 +130,14 @@ export class SignalingClient {
 
     ws.addEventListener('close', (event) => {
       this.ws = null;
+      this.closeCode = event.code;
       if (event.code === WS_CLOSE_AUTH_FAILED) {
         this.setState('AUTH_FAILED');
         return; // do not auto-reconnect on bad auth; caller must get a fresh token and call connect() again
+      }
+      if (isTerminalCloseCode(event.code)) {
+        this.setState('REJECTED');
+        return;
       }
       if (this.manuallyClosed) {
         this.setState('CLOSED');
