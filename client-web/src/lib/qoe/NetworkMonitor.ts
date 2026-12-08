@@ -50,6 +50,7 @@ export class NetworkMonitor {
 
   private timer: ReturnType<typeof setInterval> | null = null;
   private listeners = new Set<QoETickListener>();
+  private lastSmoothed: SmoothedSignals | null = null;
   private applyProfiles: boolean;
 
   constructor(
@@ -94,16 +95,25 @@ export class NetworkMonitor {
     }
 
     const sample = this.statsCollector.collect(report);
-    const smoothed = this.smoother.next({
-      rttMs: sample.rttMs ?? 0,
-      jitterMs: sample.jitterMs ?? 0,
-      packetLossFraction: sample.packetLossFraction ?? 0,
-      fps: sample.fps ?? 0,
-      bitrateKbps: sample.bitrateKbps ?? 0,
-    }) as SmoothedSignals;
-
     const targetProfile = getProfileById(this.adaptationPolicy.profile);
-    const qoe = this.calculator.compute(smoothed, targetProfile);
+    // A missing reading (e.g. bitrate on the very first tick, which needs two
+    // samples to form a delta) is "unknown", not "zero": feeding 0 would seed
+    // the EWMA at 0 and make every call start out looking degraded. Use the
+    // previous smoothed value, or the profile's target before there is one.
+    const prev = this.lastSmoothed;
+    const smoothed = this.smoother.next({
+      rttMs: sample.rttMs ?? prev?.rttMs ?? 0,
+      jitterMs: sample.jitterMs ?? prev?.jitterMs ?? 0,
+      packetLossFraction: sample.packetLossFraction ?? prev?.packetLossFraction ?? 0,
+      fps: sample.fps ?? prev?.fps ?? targetProfile.fps,
+      bitrateKbps: sample.bitrateKbps ?? prev?.bitrateKbps ?? targetProfile.maxBitrateKbps,
+    }) as SmoothedSignals;
+    this.lastSmoothed = smoothed;
+
+    const qoe = this.calculator.compute(smoothed, targetProfile, {
+      captureFps: sample.captureFps,
+      qualityLimitationReason: sample.qualityLimitationReason,
+    });
     const networkState = this.classifier.classify(smoothed, qoe);
     const decision = this.adaptationPolicy.evaluate(networkState, smoothed);
 
@@ -135,6 +145,7 @@ export class NetworkMonitor {
   reset(): void {
     this.statsCollector.reset();
     this.smoother.reset();
+    this.lastSmoothed = null;
     this.classifier.reset();
     this.adaptationPolicy.reset();
     this.recoveryManager.reset();

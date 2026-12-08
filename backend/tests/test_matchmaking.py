@@ -7,7 +7,8 @@ import pytest
 from django.db import connection
 
 from apps.matchmaking.models import MatchRequest, MatchRequestStatus
-from apps.matchmaking.services import request_match
+from apps.matchmaking.services import request_match, retry_match
+from apps.moderation.models import Block
 from apps.rooms.models import Room
 from apps.sessions.models import Session
 from apps.users.models import User
@@ -26,13 +27,27 @@ requires_redis = pytest.mark.skipif(
 )
 
 
+def _wipe_matchmaking_keys(settings) -> None:
+    client = get_redis_client()
+    keys = client.keys(f"{settings.MATCHMAKING_QUEUE_KEY}*")
+    if keys:
+        client.delete(*keys)
+
+
 @pytest.fixture(autouse=True)
 def _clean_queue(settings):
     if _redis_available():
-        get_redis_client().delete(settings.MATCHMAKING_QUEUE_KEY)
+        _wipe_matchmaking_keys(settings)
     yield
     if _redis_available():
-        get_redis_client().delete(settings.MATCHMAKING_QUEUE_KEY)
+        _wipe_matchmaking_keys(settings)
+
+
+def _session_users(outcome) -> set:
+    req = MatchRequest.objects.get(id=outcome.match_request_id)
+    if req.matched_session_id is None:
+        return set()
+    return set(req.matched_session.participants.values_list("user_id", flat=True))
 
 
 @requires_redis
@@ -119,3 +134,57 @@ def test_concurrent_match_requests_never_double_match():
     for session in Session.objects.prefetch_related("participants"):
         participant_ids = {p.user_id for p in session.participants.all()}
         assert len(participant_ids) == 2
+
+
+@requires_redis
+@pytest.mark.django_db
+def test_next_prefers_someone_new_over_the_previous_partner():
+    a = User.objects.create_user(username="next-a", password="pass12345")
+    b = User.objects.create_user(username="next-b", password="pass12345")
+    c = User.objects.create_user(username="next-c", password="pass12345")
+
+    request_match(a)
+    first = request_match(b)
+    assert _session_users(first) == {a.id, b.id}
+
+    # Get B and C both waiting, with B first in line for the next pop (a
+    # block between them keeps them from pairing with each other).
+    Block.objects.create(blocker=b, blocked=c)
+    request_match(c)
+    request_match(b)
+
+    # A presses "Next": without the recent-partner rule A would get B again.
+    second_a = request_match(a)
+    assert _session_users(second_a) == {a.id, c.id}
+
+
+@requires_redis
+@pytest.mark.django_db
+def test_previous_partners_wait_then_rematch_when_nobody_else_comes(settings):
+    a = User.objects.create_user(username="pair-a", password="pass12345")
+    b = User.objects.create_user(username="pair-b", password="pass12345")
+    request_match(a)
+    request_match(b)
+
+    # Both press "Next" with nobody else around: no instant rematch.
+    again_a = request_match(a)
+    again_b = request_match(b)
+    assert _session_users(again_a) == set()
+    assert _session_users(again_b) == set()
+
+    # Once the "recent partner" preference lapses, a retry pairs them again
+    # rather than leaving both searching forever.
+    settings.MATCHMAKING_RECENT_PARTNER_SECONDS = 0
+    room = retry_match(a)
+    assert room is not None
+    assert _session_users(again_a) == {a.id, b.id}
+    # B was popped by A's retry, so B's own retry is a safe no-op.
+    assert retry_match(b) is None
+    assert Session.objects.count() == 2
+
+
+@requires_redis
+@pytest.mark.django_db
+def test_retry_is_a_no_op_for_a_user_who_is_not_waiting():
+    user = User.objects.create_user(username="idle", password="pass12345")
+    assert retry_match(user) is None

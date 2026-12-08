@@ -57,6 +57,21 @@ export interface StatsSample {
   frameWidth: number | null;
   frameHeight: number | null;
   availableOutgoingBitrateKbps: number | null;
+  /** Frame rate the camera is actually delivering (`media-source` stats).
+   * A dim room or a busy webcam can cap this well below the profile's
+   * target, which is not a network problem. */
+  captureFps: number | null;
+  /** The browser's own reason for currently limiting the outgoing video
+   * (`outbound-rtp.qualityLimitationReason`): 'none', 'bandwidth', 'cpu' or
+   * 'other'. Null where the browser does not report it (e.g. Firefox). */
+  qualityLimitationReason: string | null;
+}
+
+/** Extra per-tick facts QoECalculator uses to tell network trouble apart
+ * from limits that have nothing to do with the network. */
+export interface QoEContext {
+  captureFps?: number | null;
+  qualityLimitationReason?: string | null;
 }
 
 /** Smoothed (EWMA) version of the subset of StatsSample fields the QoE

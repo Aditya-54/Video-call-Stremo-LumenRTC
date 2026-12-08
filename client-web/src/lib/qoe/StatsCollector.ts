@@ -46,6 +46,7 @@ export class StatsCollector {
     let outboundVideo: RTCOutboundRtpStreamStats | null = null;
     let remoteInboundVideo: RemoteInboundRtpStats | null = null;
     let candidatePair: RTCIceCandidatePairStats | null = null;
+    let videoSource: Record<string, unknown> | null = null;
 
     report.forEach((stat) => {
       const anyStat = stat as Record<string, unknown>;
@@ -55,6 +56,8 @@ export class StatsCollector {
         remoteInboundVideo = stat as RemoteInboundRtpStats;
       } else if (anyStat.type === 'candidate-pair' && anyStat.state === 'succeeded' && anyStat.nominated) {
         candidatePair = stat as RTCIceCandidatePairStats;
+      } else if (anyStat.type === 'media-source' && anyStat.kind === 'video') {
+        videoSource = anyStat;
       }
     });
 
@@ -69,6 +72,11 @@ export class StatsCollector {
     const fps = safeNumber(outboundVideo, 'framesPerSecond');
     const frameWidth = safeNumber(outboundVideo, 'frameWidth');
     const frameHeight = safeNumber(outboundVideo, 'frameHeight');
+    const captureFps = safeNumber(videoSource, 'framesPerSecond');
+    const limitation = outboundVideo
+      ? (outboundVideo as Record<string, unknown>).qualityLimitationReason
+      : undefined;
+    const qualityLimitationReason = typeof limitation === 'string' ? limitation : null;
 
     let bitrateKbps: number | null = null;
     if (elapsedSeconds !== null && bytesSent !== null && this.previousBytesSent !== null) {
@@ -103,6 +111,8 @@ export class StatsCollector {
       frameWidth,
       frameHeight,
       availableOutgoingBitrateKbps: availableOutgoingBitrateBps !== null ? availableOutgoingBitrateBps / 1000 : null,
+      captureFps,
+      qualityLimitationReason,
     };
 
     this.previousReport = report;

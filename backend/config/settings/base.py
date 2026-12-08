@@ -206,6 +206,11 @@ CORS_ALLOW_CREDENTIALS = True
 ROOM_TTL_HOURS = env_int("ROOM_TTL_HOURS", 2)
 MATCH_REQUEST_TTL_SECONDS = env_int("MATCH_REQUEST_TTL_SECONDS", 120)
 MATCHMAKING_QUEUE_KEY = env("MATCHMAKING_QUEUE_KEY", "lumenrtc:mm:queue")
+# After a pairing, "Next" prefers someone new for this long; afterwards the
+# same two people may be matched again if nobody else is searching.
+MATCHMAKING_RECENT_PARTNER_SECONDS = env_int("MATCHMAKING_RECENT_PARTNER_SECONDS", 30)
+# How often a connected, still-waiting user is re-tried for a match.
+MATCHMAKING_RETRY_SECONDS = env_int("MATCHMAKING_RETRY_SECONDS", 5)
 WS_MAX_MESSAGE_BYTES = 16 * 1024  # 16KB, per protocol contract
 
 TURN_SECRET = env("TURN_SECRET", "")

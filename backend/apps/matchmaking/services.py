@@ -11,13 +11,22 @@ The script, in one atomic step:
 
   1. Pops candidates off the FIFO waiting queue.
   2. Skips (and later restores, in order) any candidate the requester has
-     blocked or is blocked by.
+     blocked or is blocked by, or was matched with moments ago (so "Next"
+     prefers someone new; the exclusion lapses after
+     MATCHMAKING_RECENT_PARTNER_SECONDS so nobody waits forever).
   3. Drops a stale self-entry if the requester is somehow already queued.
   4. Returns the first acceptable candidate, OR, if none exist, pushes the
      requester onto the queue and returns nil.
 
 Because this all happens inside one EVAL call, there is no window in which
 two callers could both observe the same "winning" candidate.
+
+Retries: a waiting user is re-tried periodically (see `retry_match`, driven
+by the matchmaking websocket) so a pairing that was skipped only because the
+partner was "recent" happens once that exclusion lapses. In retry mode the
+script first atomically removes the requester from the queue and aborts if
+they were not in it — i.e. someone else already popped (matched) them — so a
+retry can never double-match a user.
 """
 
 from __future__ import annotations
@@ -41,9 +50,15 @@ logger = logging.getLogger("lumenrtc.matchmaking")
 _MATCH_LUA = """
 local queue_key = KEYS[1]
 local requester = ARGV[1]
+local is_retry = ARGV[2] == '1'
 local blocked = {}
-for i = 2, #ARGV do
+for i = 3, #ARGV do
     blocked[ARGV[i]] = true
+end
+
+if is_retry and redis.call('LREM', queue_key, 0, requester) == 0 then
+    -- no longer waiting (already matched by someone else): do nothing
+    return false
 end
 
 local skipped = {}
@@ -105,10 +120,36 @@ class MatchOutcome:
     room_code: str | None = None
 
 
-def _dequeue_from_redis(user_id: str, blocked_ids: list[str]) -> str | None:
+def _dequeue_from_redis(user_id: str, blocked_ids: list[str], *, retry: bool = False) -> str | None:
     client = get_redis_client()
-    result = client.eval(_MATCH_LUA, 1, _queue_key(), user_id, *blocked_ids)
-    return result
+    result = client.eval(_MATCH_LUA, 1, _queue_key(), user_id, "1" if retry else "0", *blocked_ids)
+    if isinstance(result, bytes):
+        result = result.decode()
+    return result or None
+
+
+def _recent_key(user_id) -> str:
+    return f"{_queue_key()}:recent:{user_id}"
+
+
+def _remember_partners(user_a_id, user_b_id) -> None:
+    """Record a pairing (both directions) so the next search prefers someone new."""
+    client = get_redis_client()
+    now = timezone.now().timestamp()
+    ttl = settings.MATCHMAKING_RECENT_PARTNER_SECONDS
+    pipe = client.pipeline()
+    for me, other in ((user_a_id, user_b_id), (user_b_id, user_a_id)):
+        pipe.zadd(_recent_key(me), {str(other): now})
+        pipe.expire(_recent_key(me), ttl * 2)
+    pipe.execute()
+
+
+def _recent_partner_ids(user) -> list[str]:
+    client = get_redis_client()
+    cutoff = timezone.now().timestamp() - settings.MATCHMAKING_RECENT_PARTNER_SECONDS
+    key = _recent_key(user.id)
+    client.zremrangebyscore(key, "-inf", cutoff)
+    return [m.decode() if isinstance(m, bytes) else m for m in client.zrange(key, 0, -1)]
 
 
 def _remove_from_redis_queue(user_id: str) -> None:
@@ -144,6 +185,8 @@ def _create_match(user_a, user_b, req_a: MatchRequest, req_b: MatchRequest) -> R
     req_b.matched_session = session
     req_b.save(update_fields=["status", "matched_session"])
 
+    _remember_partners(user_a.id, user_b.id)
+
     match_payload = {"room_code": room.room_code, "session_id": str(session.id)}
     _push_ws_event(user_a.id, "match_found", match_payload)
     _push_ws_event(user_b.id, "match_found", match_payload)
@@ -162,12 +205,37 @@ def request_match(user, *, max_attempts: int = 5) -> MatchOutcome:
         return MatchOutcome(status="searching", match_request_id=str(existing.id))
 
     my_request = MatchRequest.objects.create(user=user, status=MatchRequestStatus.WAITING)
-    blocked_ids = _blocked_user_ids(user)
+    room = _try_match(user, my_request, max_attempts=max_attempts, retry=False)
+    return MatchOutcome(
+        status="searching",
+        match_request_id=str(my_request.id),
+        room_code=room.room_code if room else None,
+    )
 
-    for _ in range(max_attempts):
-        candidate_id = _dequeue_from_redis(str(user.id), blocked_ids)
+
+def retry_match(user) -> Room | None:
+    """Try again to pair a user who is still waiting. Safe to call at any
+    time: a no-op unless the user has a live WAITING request and is still in
+    the queue."""
+    my_request = (
+        MatchRequest.objects.filter(user=user, status=MatchRequestStatus.WAITING)
+        .order_by("-created_at")
+        .first()
+    )
+    if my_request is None or my_request.expires_at <= timezone.now():
+        return None
+    return _try_match(user, my_request, max_attempts=5, retry=True)
+
+
+def _try_match(user, my_request: MatchRequest, *, max_attempts: int, retry: bool) -> Room | None:
+    excluded_ids = sorted(set(_blocked_user_ids(user)) | set(_recent_partner_ids(user)))
+
+    for attempt in range(max_attempts):
+        # Only the first call may run in retry mode: it takes the requester
+        # out of the queue, and every later call re-queues them if needed.
+        candidate_id = _dequeue_from_redis(str(user.id), excluded_ids, retry=retry and attempt == 0)
         if candidate_id is None:
-            return MatchOutcome(status="searching", match_request_id=str(my_request.id))
+            return None
 
         candidate_request = (
             MatchRequest.objects.select_related("user")
@@ -184,18 +252,13 @@ def request_match(user, *, max_attempts: int = 5) -> MatchOutcome:
             logger.info("Discarding stale matchmaking queue entry for %s", candidate_id)
             continue
 
-        room = _create_match(user, candidate_request.user, my_request, candidate_request)
-        return MatchOutcome(
-            status="searching",
-            match_request_id=str(my_request.id),
-            room_code=room.room_code,
-        )
+        return _create_match(user, candidate_request.user, my_request, candidate_request)
 
     # Exhausted retries against stale entries; queue self and wait normally.
     _remove_from_redis_queue(str(user.id))
     client = get_redis_client()
     client.rpush(_queue_key(), str(user.id))
-    return MatchOutcome(status="searching", match_request_id=str(my_request.id))
+    return None
 
 
 def cancel_match(user) -> None:

@@ -112,7 +112,7 @@ export default function MatchmakingView({ onMatched, autoStart = false }: Matchm
           <span className="inline-flex items-center gap-1">
             <ShieldOff className="w-3 h-3" aria-hidden="true" /> Block
           </span>
-          available during a call
+          available in the call (shield button)
         </p>
       </div>
     </div>

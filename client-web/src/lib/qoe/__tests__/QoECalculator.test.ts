@@ -73,4 +73,43 @@ describe('QoECalculator', () => {
     expect(result.score).toBeLessThanOrEqual(1);
     expect(result.score).toBeGreaterThanOrEqual(0);
   });
+
+  describe('does not blame the network for non-network limits', () => {
+    // A dim room: webcam delivers 15fps, encoder sends what the scene needs.
+    const dimRoom: SmoothedSignals = { ...perfectSignals(), fps: 15, bitrateKbps: 700 };
+
+    it('old behaviour (no context) would mark a perfect link as degraded', () => {
+      const calc = new QoECalculator();
+      expect(calc.compute(dimRoom, p3).score).toBeLessThan(0.75);
+    });
+
+    it('judges fps against what the camera actually delivers', () => {
+      const calc = new QoECalculator();
+      const result = calc.compute(dimRoom, p3, { captureFps: 15, qualityLimitationReason: 'bandwidth' });
+      expect(result.fpsScore).toBeCloseTo(1, 5);
+    });
+
+    it('does not penalize fps/bitrate when the browser says bandwidth is not the limit', () => {
+      const calc = new QoECalculator();
+      for (const reason of ['none', 'cpu', 'other']) {
+        const result = calc.compute(dimRoom, p3, { captureFps: 15, qualityLimitationReason: reason });
+        expect(result.score).toBeGreaterThan(0.95);
+      }
+    });
+
+    it('still penalizes a real bandwidth limit', () => {
+      const calc = new QoECalculator();
+      const starved: SmoothedSignals = { ...perfectSignals(), fps: 8, bitrateKbps: 300 };
+      const result = calc.compute(starved, p3, { captureFps: 30, qualityLimitationReason: 'bandwidth' });
+      expect(result.score).toBeLessThan(0.75);
+    });
+
+    it('still penalizes packet loss and latency whatever the limitation reason', () => {
+      const calc = new QoECalculator();
+      const lossy: SmoothedSignals = { ...perfectSignals(), packetLossFraction: 0.15, rttMs: 500 };
+      const result = calc.compute(lossy, p3, { captureFps: 30, qualityLimitationReason: 'none' });
+      expect(result.lossScore).toBeCloseTo(0, 5);
+      expect(result.rttScore).toBeCloseTo(0, 5);
+    });
+  });
 });

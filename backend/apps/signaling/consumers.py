@@ -16,11 +16,13 @@ Django/Channels never parses or relays actual media — `offer`/`answer`/
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from channels.db import database_sync_to_async
+from django.conf import settings
 
-from apps.matchmaking.services import user_group_name
+from apps.matchmaking.services import retry_match, user_group_name
 from apps.rooms.models import Room, RoomParticipant, RoomStatus
 from apps.sessions.models import Session, SessionState
 from apps.signaling.validation import ValidatingJsonWebsocketConsumer
@@ -200,11 +202,26 @@ class MatchmakingConsumer(ValidatingJsonWebsocketConsumer):
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
         await self.send_json({"type": "queue_joined", "payload": {}})
+        self.retry_task = asyncio.ensure_future(self._retry_loop())
 
     async def disconnect(self, close_code: int) -> None:
+        retry_task = getattr(self, "retry_task", None)
+        if retry_task is not None:
+            retry_task.cancel()
         group_name = getattr(self, "group_name", None)
         if group_name:
             await self.channel_layer.group_discard(group_name, self.channel_name)
+
+    async def _retry_loop(self) -> None:
+        """While this user waits, periodically try to pair them again, so a
+        match skipped only because the partner was "recent" still happens
+        once that preference lapses. A match arrives via `match_found`."""
+        while True:
+            await asyncio.sleep(settings.MATCHMAKING_RETRY_SECONDS)
+            try:
+                await database_sync_to_async(retry_match)(self.user)
+            except Exception:  # noqa: BLE001 - never let a retry kill the socket
+                logger.exception("Matchmaking retry failed for %s", self.user.id)
 
     async def dispatch_message(self, msg_type: str, payload: dict) -> None:
         pass  # unreachable: allowed_client_types is empty

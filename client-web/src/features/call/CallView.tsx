@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Check, SkipForward, UserX } from 'lucide-react';
+import { Copy, Check, Eye, SkipForward, UserX } from 'lucide-react';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useAdaptiveQuality } from '@/hooks/useAdaptiveQuality';
 import ConnectionBanner from './ConnectionBanner';
@@ -7,6 +7,7 @@ import CallControls from './CallControls';
 import PeerConnectedToast from './PeerConnectedToast';
 import ShareRoomCode from './ShareRoomCode';
 import SelfViewTile, { Avatar } from './SelfViewTile';
+import SafetyMenu from './SafetyMenu';
 import DiagnosticsPanel from '@/features/telemetry/DiagnosticsPanel';
 
 const CONNECTED_TOAST_DURATION_MS = 3000;
@@ -46,6 +47,7 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
   // hidden behind a toggle the viewer has to discover. Still dismissible.
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(true);
   const [selfViewHidden, setSelfViewHidden] = useState(false);
+  const [remoteBlurred, setRemoteBlurred] = useState(false);
   const stageLocalVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const pc = bannerState === 'CALL_ENDED' || bannerState === 'FAILED' ? null : getPeerConnection();
@@ -101,6 +103,10 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
       }
     : undefined;
 
+  // After blocking: random match -> straight on to the next person;
+  // private room -> the "you left" screen.
+  const handleBlocked = () => (handleNext ? handleNext() : handleLeave());
+
   return (
     <div className="flex h-screen bg-black overflow-hidden relative">
       <div className="flex-1 flex flex-col relative min-w-0">
@@ -126,9 +132,25 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
               ref={remoteVideoRef}
               autoPlay
               playsInline
-              className={`h-full w-full object-cover ${peerOnStage ? '' : 'hidden'}`}
+              className={`h-full w-full object-cover transition-[filter] ${peerOnStage ? '' : 'hidden'} ${
+                remoteBlurred ? 'scale-110 blur-3xl' : ''
+              }`}
               aria-label="Remote participant video"
             />
+
+            {peerOnStage && remoteBlurred && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40 text-center">
+                <p className="text-sm font-medium text-white">Their video is blurred</p>
+                <button
+                  type="button"
+                  onClick={() => setRemoteBlurred(false)}
+                  className="flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm text-white backdrop-blur-md transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                  Show video
+                </button>
+              </div>
+            )}
 
             {!peerOnStage && (
               <>
@@ -195,6 +217,14 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
           selfViewHidden={selfViewHidden}
           onToggleSelfView={() => setSelfViewHidden((v) => !v)}
           onNext={handleNext}
+          safety={
+            <SafetyMenu
+              sessionId={effectiveSessionId}
+              remoteBlurred={remoteBlurred}
+              onSetRemoteBlurred={setRemoteBlurred}
+              onBlocked={handleBlocked}
+            />
+          }
         />
       </div>
     </div>

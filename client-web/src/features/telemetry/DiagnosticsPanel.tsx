@@ -70,6 +70,11 @@ export default function DiagnosticsPanel({ store, open }: DiagnosticsPanelProps)
       />
       <Stat label="Profile" value={`${tick.profile}${profile ? ` (${profile.label}/${profile.fps}fps)` : ''}`} />
       <Stat label="Dropped frames" value={`${tick.sample.framesDroppedDelta ?? 0}`} />
+      <Stat
+        label="Camera"
+        value={tick.sample.captureFps !== null ? `${Math.round(tick.sample.captureFps)} fps` : 'unknown'}
+      />
+      <Stat label="Limited by" value={tick.sample.qualityLimitationReason ?? 'unknown'} />
 
       <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">QoE</h3>
       <Stat label="Score" value={tick.qoe.score.toFixed(2)} />

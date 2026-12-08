@@ -1,5 +1,5 @@
 import { QOE_CONFIG, type QoEWeights } from './config';
-import type { QoEScoreBreakdown, QualityProfile, SmoothedSignals } from './types';
+import type { QoEContext, QoEScoreBreakdown, QualityProfile, SmoothedSignals } from './types';
 
 /**
  * Computes a normalized 0-1 "quality of experience" score from smoothed
@@ -25,16 +25,28 @@ export class QoECalculator {
    * @param targetProfile The quality profile currently being targeted, used
    *   as the baseline for fps/resolution scoring (a call intentionally
    *   downgraded to P0 shouldn't be scored as "broken" just for being P0).
+   * @param context What the camera delivers and why the browser is limiting
+   *   the video. The score drives *network* adaptation, so a shortfall the
+   *   network did not cause must not count against it:
+   *   - fps is judged against min(profile fps, camera fps): a webcam giving
+   *     15fps in a dim room is not network trouble.
+   *   - when the browser reports a limitation reason other than
+   *     'bandwidth' (none/cpu/other), low fps or bitrate is not the
+   *     network's doing (a still scene simply needs fewer bits), so those
+   *     sub-scores are not penalized. Unknown reason keeps the old scoring.
    */
-  compute(signals: SmoothedSignals, targetProfile: QualityProfile): QoEScoreBreakdown {
+  compute(signals: SmoothedSignals, targetProfile: QualityProfile, context: QoEContext = {}): QoEScoreBreakdown {
     const { scoring } = QOE_CONFIG;
+    const reason = context.qualityLimitationReason ?? null;
+    const notNetworkLimited = reason !== null && reason !== 'bandwidth';
 
-    const fpsScore = this.scoreDescending(
-      signals.fps,
-      targetProfile.fps,
-      targetProfile.fps * scoring.fpsFloorRatio,
-      /* higherIsBetter */ true,
-    );
+    const captureFps = context.captureFps ?? null;
+    const targetFps =
+      captureFps !== null && captureFps > 0 ? Math.min(targetProfile.fps, captureFps) : targetProfile.fps;
+
+    const fpsScore = notNetworkLimited
+      ? 1
+      : this.scoreDescending(signals.fps, targetFps, targetFps * scoring.fpsFloorRatio, /* higherIsBetter */ true);
 
     const lossScore = this.scoreRange(signals.packetLossFraction, scoring.lossZeroAt, scoring.lossFloorAt);
 
@@ -46,12 +58,14 @@ export class QoECalculator {
     // fps/bitrate posture is to the target; since resolution itself isn't
     // in SmoothedSignals we approximate it via bitrate-vs-target-range, a
     // deliberately soft signal (weight is only 0.1).
-    const resolutionScore = this.scoreDescending(
-      signals.bitrateKbps,
-      targetProfile.maxBitrateKbps,
-      targetProfile.minBitrateKbps * 0.5,
-      true,
-    );
+    const resolutionScore = notNetworkLimited
+      ? 1
+      : this.scoreDescending(
+          signals.bitrateKbps,
+          targetProfile.maxBitrateKbps,
+          targetProfile.minBitrateKbps * 0.5,
+          true,
+        );
 
     const score =
       fpsScore * this.weights.fps +

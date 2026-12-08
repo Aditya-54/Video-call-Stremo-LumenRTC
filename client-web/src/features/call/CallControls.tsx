@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Activity, PictureInPicture2, SkipForward } from 'lucide-react';
 
 interface CallControlsProps {
@@ -12,6 +13,8 @@ interface CallControlsProps {
   onToggleSelfView: () => void;
   /** Present only for random-match calls. */
   onNext?: () => void;
+  /** Safety menu (report / block / blur), rendered in the bar. */
+  safety?: ReactNode;
 }
 
 /** In-call action bar. All controls are real <button> elements (keyboard
@@ -29,6 +32,7 @@ export default function CallControls({
   selfViewHidden,
   onToggleSelfView,
   onNext,
+  safety,
 }: CallControlsProps) {
   return (
     <div className="h-20 bg-gray-950 flex items-center justify-center gap-4 sm:gap-6 px-4">
@@ -90,6 +94,8 @@ export default function CallControls({
       >
         <Activity className="text-white" aria-hidden="true" />
       </button>
+
+      {safety}
 
       {onNext && (
         <button

@@ -43,7 +43,23 @@ class BlockCreateView(APIView):
     def post(self, request: Request) -> Response:
         serializer = BlockCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        blocked_user_id = serializer.validated_data["blocked_user_id"]
+        blocked_user_id = serializer.validated_data.get("blocked_user_id")
+
+        session_id = serializer.validated_data.get("session_id")
+        if session_id is not None:
+            if not Session.objects.filter(id=session_id, participants__user=request.user).exists():
+                raise SessionNotFound()
+            other = (
+                Session.objects.get(id=session_id)
+                .participants.exclude(user=request.user)
+                .values_list("user_id", flat=True)
+                .first()
+            )
+            if other is None:
+                raise ValidationFailed(
+                    "Nobody else is in this call to block.", code="NO_PEER_TO_BLOCK"
+                )
+            blocked_user_id = other
 
         if str(blocked_user_id) == str(request.user.id):
             raise ValidationFailed("You cannot block yourself.", code="CANNOT_BLOCK_SELF")
