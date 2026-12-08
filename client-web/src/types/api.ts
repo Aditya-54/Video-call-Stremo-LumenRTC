@@ -97,6 +97,9 @@ export interface TurnCredentials {
   username: string;
   credential: string;
   ttl: number;
+  /** Complete RTCIceServer list (e.g. Cloudflare's STUN + TURN entries).
+   * Preferred over the flat fields above when present. */
+  ice_servers?: RTCIceServer[];
 }
 
 export interface HealthResponse {

@@ -152,6 +152,12 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+
+# Serve the built React app (client-web/dist) from Django, same-origin with
+# the API and WebSockets: handy for testing through one ngrok tunnel. On by
+# default in DEBUG, off in production (the frontend is deployed on Vercel).
+SERVE_FRONTEND = env_bool("SERVE_FRONTEND", DEBUG)
+FRONTEND_DIST = env("FRONTEND_DIST", str(BASE_DIR.parent / "client-web" / "dist"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ---------------------------------------------------------------------------
@@ -243,6 +249,14 @@ WS_MAX_MESSAGE_BYTES = 16 * 1024  # 16KB, per protocol contract
 TURN_SECRET = env("TURN_SECRET", "")
 TURN_URLS = env_list("TURN_URLS", "")
 TURN_CRED_TTL_SECONDS = env_int("TURN_CRED_TTL_SECONDS", 3600)
+# Managed TURN (preferred on free hosting). From the Cloudflare dashboard:
+# Realtime > TURN Server > create key; ID and API token are shown once.
+CLOUDFLARE_TURN_KEY_ID = env("CLOUDFLARE_TURN_KEY_ID", "")
+CLOUDFLARE_TURN_KEY_API_TOKEN = env("CLOUDFLARE_TURN_KEY_API_TOKEN", "")
+# Free alternative (500 MB/month, no card): metered.ca Open Relay. From the
+# dashboard: your app domain (<app>.metered.live) and a TURN credential's API key.
+METERED_TURN_DOMAIN = env("METERED_TURN_DOMAIN", "")
+METERED_TURN_API_KEY = env("METERED_TURN_API_KEY", "")
 
 WS_BASE_URL = env("WS_BASE_URL", "ws://localhost:8000")
 

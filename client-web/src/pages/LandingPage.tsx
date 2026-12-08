@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { BRAND } from '@/app/brand';
 import { SiteFooter, SiteHeader } from '@/components/brand/SiteChrome';
+import ServerStatusNote from '@/components/brand/ServerStatusNote';
 import GitHubStar, { GitHubIcon } from '@/components/brand/GitHubStar';
 import CreateJoinRoom from '@/features/rooms/CreateJoinRoom';
 
@@ -124,6 +125,7 @@ export default function LandingPage() {
                 Private room
               </button>
             </div>
+            <ServerStatusNote />
             <p className="mt-4 text-sm text-stone-500">18+ only. Be kind: every call has report and block.</p>
           </motion.div>
 

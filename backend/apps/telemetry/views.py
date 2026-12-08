@@ -25,6 +25,7 @@ class TurnCredentialsView(APIView):
                 "username": creds.username,
                 "credential": creds.credential,
                 "ttl": creds.ttl,
+                "ice_servers": creds.ice_servers,
             }
         )
 

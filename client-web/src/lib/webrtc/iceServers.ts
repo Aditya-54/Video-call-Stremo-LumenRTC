@@ -20,7 +20,9 @@ export async function buildIceServers(): Promise<RTCIceServer[]> {
   const servers = [...STUN_SERVERS];
   try {
     const turn = await fetchTurnCredentials();
-    if (turn.urls?.length) {
+    if (turn.ice_servers?.length) {
+      servers.push(...turn.ice_servers);
+    } else if (turn.urls?.length) {
       servers.push({
         urls: turn.urls,
         username: turn.username,

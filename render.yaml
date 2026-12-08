@@ -1,0 +1,56 @@
+# Render Blueprint for the backend: one free web service (REST API +
+# WebSockets) plus a free Key Value (Redis). The frontend is deployed
+# separately on Vercel (client-web/vercel.json), Postgres on Supabase (Render's
+# free Postgres expires after 30 days) and TURN on Metered Open Relay.
+# Step-by-step setup: docs/deployment.md
+services:
+  - type: web
+    name: lumenrtc-api
+    runtime: docker
+    plan: free
+    # Closest Render region to India; keep Supabase in Singapore too.
+    region: singapore
+    # Only redeploy when the backend changes.
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health/
+    autoDeploy: true
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: lumenrtc-redis
+          property: connectionString
+      # Supabase *Session pooler* URI (IPv4), with ?sslmode=require on the end.
+      - key: DATABASE_URL
+        sync: false
+      # Your Vercel URL(s), comma-separated, no trailing slash,
+      # e.g. https://lumenrtc.vercel.app
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      # metered.ca (free 500 MB/month): your app domain, e.g.
+      # lumenrtc.metered.live, and the TURN credential's API key.
+      # (Cloudflare TURN is also supported: CLOUDFLARE_TURN_KEY_ID/_API_TOKEN.)
+      - key: METERED_TURN_DOMAIN
+        sync: false
+      - key: METERED_TURN_API_KEY
+        sync: false
+      # Render's proxy is the single hop in front of the app.
+      - key: NUM_PROXIES
+        value: "1"
+      # Small instance (512 MB, shared CPU) and the small free database tier.
+      - key: DB_POOL_MIN_SIZE
+        value: "1"
+      - key: DB_POOL_MAX_SIZE
+        value: "5"
+
+  - type: keyvalue
+    name: lumenrtc-redis
+    plan: free
+    region: singapore
+    # Internal-only: reachable from the web service, not the internet.
+    ipAllowList: []
+    maxmemoryPolicy: noeviction

@@ -12,15 +12,14 @@ urlpatterns = [
     path("api/", include("apps.telemetry.urls")),
 ]
 
-# Dev-only convenience: serve the built frontend (client-web/dist) same-origin
-# so the whole app can go through a single tunnel (ngrok, etc.) for testing
-# on a second device. Production deploys the frontend separately on Vercel —
-# see docs/deployment.md — this block is inert (and never imported) unless
-# DEBUG is on and a production build actually exists on disk.
-if settings.DEBUG:
+# Serve the built frontend same-origin with the API (SERVE_FRONTEND), so one
+# ngrok tunnel serves the UI, REST API and WebSockets during development.
+# Production serves the frontend from Vercel instead. Inert unless enabled
+# and a production build actually exists on disk.
+if settings.SERVE_FRONTEND:
     import os
 
-    _frontend_dist = os.path.join(settings.BASE_DIR.parent, "client-web", "dist")
+    _frontend_dist = settings.FRONTEND_DIST
     if os.path.isdir(_frontend_dist):
         from django.views.static import serve as _static_serve
 
