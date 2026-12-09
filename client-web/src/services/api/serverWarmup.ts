@@ -65,6 +65,27 @@ export function warmUpServer(): void {
   })();
 }
 
+/**
+ * Resolves true once the backend has answered a health check, false if it
+ * gave up (offline). Starts the warm-up if nothing has yet. Callers that
+ * open a WebSocket must await this first: a REST request to a sleeping
+ * free-tier backend simply waits for it to boot, but a WebSocket handshake
+ * fails outright.
+ */
+export function whenServerReady(): Promise<boolean> {
+  warmUpServer();
+  if (status === 'ready') return Promise.resolve(true);
+  if (status === 'offline') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const unsubscribe = subscribeServerStatus(() => {
+      if (status === 'ready' || status === 'offline') {
+        unsubscribe();
+        resolve(status === 'ready');
+      }
+    });
+  });
+}
+
 /** Test-only: reset module state. */
 export function _resetServerWarmup(): void {
   status = 'checking';

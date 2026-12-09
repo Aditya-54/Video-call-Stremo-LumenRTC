@@ -49,7 +49,7 @@ export default function ConnectionBanner({ state, errorMessage }: ConnectionBann
     <div
       role="status"
       aria-live="polite"
-      className={`absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full border backdrop-blur-md text-sm font-medium ${TONE[state]}`}
+      className={`absolute top-14 sm:top-4 left-1/2 -translate-x-1/2 z-20 flex w-max max-w-[calc(100%-2rem)] items-center gap-2 px-4 py-2 rounded-full border backdrop-blur-md text-xs sm:text-sm font-medium ${TONE[state]}`}
     >
       <Icon className={`w-4 h-4 ${SPINNING.has(state) ? 'animate-spin' : ''}`} aria-hidden="true" />
       <span>{errorMessage ?? CONNECTION_BANNER_COPY[state]}</span>

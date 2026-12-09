@@ -45,7 +45,7 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
   // Open by default — the adaptive QoE engine is the product's actual
   // differentiator, so its live stats should be visible during a call, not
   // hidden behind a toggle the viewer has to discover. Still dismissible.
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(true);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [selfViewHidden, setSelfViewHidden] = useState(false);
   const [remoteBlurred, setRemoteBlurred] = useState(false);
   const stageLocalVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -108,7 +108,7 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
   const handleBlocked = () => (handleNext ? handleNext() : handleLeave());
 
   return (
-    <div className="flex h-screen bg-black overflow-hidden relative">
+    <div className="flex h-dvh bg-black overflow-hidden relative">
       <div className="flex-1 flex flex-col relative min-w-0">
         <ConnectionBanner state={bannerState} errorMessage={errorMessage} />
         <PeerConnectedToast show={showConnectedToast} />
@@ -116,10 +116,10 @@ export default function CallView({ roomCode, displayName, sessionId = null, onLe
         <button
           type="button"
           onClick={handleBadgeCopy}
-          className="absolute top-4 left-4 z-10 flex items-center gap-2 bg-black/50 hover:bg-black/70 px-3 py-1.5 rounded-lg text-white font-mono text-xs backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 flex items-center gap-2 bg-black/50 hover:bg-black/70 px-3 py-1.5 rounded-lg text-white font-mono text-xs backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           aria-label={`Copy room code ${roomCode}`}
         >
-          Room {roomCode} · {displayName}
+          Room {roomCode}<span className="hidden sm:inline"> · {displayName}</span>
           {badgeCopied ? <Check className="w-3 h-3 text-green-400" aria-hidden="true" /> : <Copy className="w-3 h-3 opacity-60" aria-hidden="true" />}
         </button>
 

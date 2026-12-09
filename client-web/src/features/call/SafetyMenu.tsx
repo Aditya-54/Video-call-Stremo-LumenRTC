@@ -108,7 +108,7 @@ export default function SafetyMenu({ sessionId, remoteBlurred, onSetRemoteBlurre
         aria-expanded={open}
         aria-label="Safety: report, block or blur"
         title="Safety"
-        className={`p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+        className={`p-3 sm:p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           open ? 'bg-amber-600 hover:bg-amber-700' : 'bg-gray-700 hover:bg-gray-600'
         }`}
       >

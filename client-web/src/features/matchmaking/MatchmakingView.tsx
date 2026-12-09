@@ -3,6 +3,7 @@ import { Loader2, Shuffle, X, Flag, ShieldOff, EyeOff } from 'lucide-react';
 import { SiteFooter, SiteHeader } from '@/components/brand/SiteChrome';
 import { useAuth } from '@/hooks/useAuth';
 import { useMatchmaking } from '@/hooks/useMatchmaking';
+import { useServerStatus } from '@/hooks/useServerStatus';
 
 interface MatchmakingViewProps {
   onMatched: (roomCode: string, sessionId: string | null) => void;
@@ -14,11 +15,11 @@ const AGE_ACK_KEY = 'lumenrtc.ageAck';
 
 const STATUS_COPY: Record<string, string> = {
   IDLE: 'Ready to meet someone new?',
-  SEARCHING: 'Searching for a match…',
-  MATCHED: 'Match found — connecting…',
+  SEARCHING: 'Looking for a stranger…',
+  MATCHED: 'Stranger found — connecting…',
   CONNECTING: 'Connecting…',
   CONNECTED: 'Connected',
-  SKIPPING: 'Finding you a new match…',
+  SKIPPING: 'Looking for someone new…',
   ENDED: 'Call ended.',
   BLOCKED: 'User blocked.',
   REPORTED: 'Report submitted.',
@@ -31,6 +32,7 @@ const STATUS_COPY: Record<string, string> = {
 export default function MatchmakingView({ onMatched, autoStart = false }: MatchmakingViewProps) {
   const { isAuthenticated, continueAsGuest } = useAuth();
   const { status, roomCode, sessionId, error, startSearching, cancelSearching, reset } = useMatchmaking();
+  const serverStatus = useServerStatus();
   // One-time 18+ / conduct confirmation, remembered on this device.
   const [ageAck, setAgeAck] = useState(() => localStorage.getItem(AGE_ACK_KEY) === '1');
   const acknowledge = (checked: boolean) => {
@@ -91,7 +93,11 @@ export default function MatchmakingView({ onMatched, autoStart = false }: Matchm
           <div className="space-y-4">
             <div className="flex items-center justify-center gap-2 text-amber-300">
               <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-              <span className="text-sm">You're in the queue</span>
+              <span className="text-sm">
+                {serverStatus === 'ready'
+                  ? 'Waiting for someone to join…'
+                  : 'Waking up the server (free hosting, up to a minute)…'}
+              </span>
             </div>
             <button
               type="button"

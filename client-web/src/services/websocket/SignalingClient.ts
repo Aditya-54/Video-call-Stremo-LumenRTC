@@ -96,26 +96,6 @@ export class SignalingClient {
     const ws = new WebSocket(url);
     this.ws = ws;
 
-    // connect()/openSocket() must not resolve until the handshake has truly
-    // settled (open OR failed) — resolving right after `new WebSocket()`
-    // (the old behavior) let callers proceed as if subscribed before the
-    // server had actually run the consumer's connect()/group_add, which is
-    // a real race: e.g. two matchmaking users pairing while this client's
-    // socket is still mid-handshake means the `match_found` broadcast is
-    // sent to a Channels group this connection hasn't joined yet — Channels
-    // does not buffer it for late joiners, so the event is simply lost.
-    // This race is rare on localhost (everything is near-instant) and much
-    // more likely over real network latency.
-    const settled = new Promise<void>((resolve) => {
-      const settle = () => {
-        ws.removeEventListener('open', settle);
-        ws.removeEventListener('close', settle);
-        resolve();
-      };
-      ws.addEventListener('open', settle, { once: true });
-      ws.addEventListener('close', settle, { once: true });
-    });
-
     ws.addEventListener('open', () => {
       this.reconnectAttempt = 0;
       this.setState('OPEN');
@@ -149,6 +129,31 @@ export class SignalingClient {
     ws.addEventListener('error', () => {
       // 'close' always follows 'error' for browser WebSocket; nothing to do
       // here beyond letting close handle reconnection.
+    });
+
+    // connect()/openSocket() must not resolve until the handshake has truly
+    // settled (open OR failed) — resolving right after `new WebSocket()`
+    // (the old behavior) let callers proceed as if subscribed before the
+    // server had actually run the consumer's connect()/group_add, which is
+    // a real race: e.g. two matchmaking users pairing while this client's
+    // socket is still mid-handshake means the `match_found` broadcast is
+    // sent to a Channels group this connection hasn't joined yet — Channels
+    // does not buffer it for late joiners, so the event is simply lost.
+    // This race is rare on localhost (everything is near-instant) and much
+    // more likely over real network latency.
+    //
+    // These settle listeners are registered AFTER the handlers above on
+    // purpose: listeners run in registration order and microtasks run
+    // between them, so a caller awaiting connect() resumes only once
+    // `state` is already OPEN (or the close code recorded).
+    const settled = new Promise<void>((resolve) => {
+      const settle = () => {
+        ws.removeEventListener('open', settle);
+        ws.removeEventListener('close', settle);
+        resolve();
+      };
+      ws.addEventListener('open', settle, { once: true });
+      ws.addEventListener('close', settle, { once: true });
     });
 
     await settled;

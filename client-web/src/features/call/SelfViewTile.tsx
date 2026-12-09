@@ -66,7 +66,7 @@ export default function SelfViewTile({
       <button
         type="button"
         onClick={onHide}
-        className="absolute right-1.5 top-1.5 rounded-full bg-black/60 p-1.5 text-white opacity-0 transition-opacity hover:bg-black/80 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 group-hover:opacity-100"
+        className="absolute right-1.5 top-1.5 rounded-full bg-black/60 p-1.5 text-white opacity-100 transition-opacity sm:opacity-0 hover:bg-black/80 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:group-hover:opacity-100"
         aria-label="Hide your self view"
         title="Hide yourself"
       >

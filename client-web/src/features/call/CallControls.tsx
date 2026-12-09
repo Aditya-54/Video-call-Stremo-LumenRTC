@@ -35,13 +35,13 @@ export default function CallControls({
   safety,
 }: CallControlsProps) {
   return (
-    <div className="h-20 bg-gray-950 flex items-center justify-center gap-4 sm:gap-6 px-4">
+    <div className="shrink-0 bg-gray-950 flex items-center justify-center gap-2 sm:gap-6 px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:h-20 sm:py-0">
       <button
         type="button"
         onClick={onToggleMute}
         aria-pressed={isMuted}
         aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-        className={`p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+        className={`p-3 sm:p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           isMuted ? 'bg-red-500 hover:bg-red-600' : 'bg-gray-700 hover:bg-gray-600'
         }`}
       >
@@ -53,7 +53,7 @@ export default function CallControls({
         onClick={onLeave}
         aria-label="End call"
         title="End call"
-        className="p-4 rounded-full bg-red-600 hover:bg-red-700 transition-all transform hover:scale-110 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+        className="p-3 sm:p-4 rounded-full bg-red-600 hover:bg-red-700 transition-all transform hover:scale-110 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
       >
         <PhoneOff className="text-white w-6 h-6" aria-hidden="true" />
       </button>
@@ -63,7 +63,7 @@ export default function CallControls({
         onClick={onToggleVideo}
         aria-pressed={isVideoOff}
         aria-label={isVideoOff ? 'Turn camera on' : 'Turn camera off'}
-        className={`p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+        className={`p-3 sm:p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           isVideoOff ? 'bg-red-500 hover:bg-red-600' : 'bg-gray-700 hover:bg-gray-600'
         }`}
       >
@@ -76,7 +76,7 @@ export default function CallControls({
         aria-pressed={selfViewHidden}
         aria-label={selfViewHidden ? 'Show your self view' : 'Hide your self view'}
         title={selfViewHidden ? 'Show yourself' : 'Hide yourself'}
-        className={`p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+        className={`hidden sm:inline-flex p-3 sm:p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           selfViewHidden ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-700 hover:bg-gray-600'
         }`}
       >
@@ -88,7 +88,7 @@ export default function CallControls({
         onClick={onToggleDiagnostics}
         aria-pressed={diagnosticsOpen}
         aria-label={diagnosticsOpen ? 'Hide connection diagnostics' : 'Show connection diagnostics'}
-        className={`p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+        className={`p-3 sm:p-4 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           diagnosticsOpen ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-700 hover:bg-gray-600'
         }`}
       >
@@ -103,7 +103,7 @@ export default function CallControls({
           onClick={onNext}
           aria-label="Skip to the next person"
           title="Next person"
-          className="flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-3 font-bold text-stone-950 transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+          className="flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 p-3 sm:px-5 font-bold text-stone-950 transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
         >
           <SkipForward className="h-5 w-5" aria-hidden="true" />
           <span className="hidden sm:inline">Next</span>
