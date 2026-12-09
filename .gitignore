@@ -35,5 +35,5 @@ Thumbs.db
 *.log
 dump.rdb
 
-# Claude Code local session/config (not project source)
+# Local editor/tool settings (not project source)
 .claude/
