@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -115,22 +116,27 @@ class RoomJoinView(APIView):
     def post(self, request: Request, room_code: str) -> Response:
         room = _get_active_room_or_404(room_code)
 
-        active_participants = room.participants.filter(left_at__isnull=True)
-        already_in = active_participants.filter(user=request.user).exists()
+        # Lock the room row for the check-then-insert below: without it, two
+        # people joining the last free place at the same instant could both
+        # pass the capacity check and over-fill the room.
+        with transaction.atomic():
+            room = Room.objects.select_for_update().get(pk=room.pk)
+            active_participants = room.participants.filter(left_at__isnull=True)
+            already_in = active_participants.filter(user=request.user).exists()
 
-        if not already_in:
-            for participant in active_participants.select_related("user"):
-                if Block.exists_between(request.user.id, participant.user_id):
-                    raise UserBlocked()
-            if active_participants.count() >= room.max_participants:
-                raise RoomFull()
+            if not already_in:
+                for participant in active_participants.select_related("user"):
+                    if Block.exists_between(request.user.id, participant.user_id):
+                        raise UserBlocked()
+                if active_participants.count() >= room.max_participants:
+                    raise RoomFull()
 
-        RoomParticipant.objects.update_or_create(
-            room=room,
-            user=request.user,
-            defaults={"left_at": None},
-        )
-        session = _attach_session(room)
+            RoomParticipant.objects.update_or_create(
+                room=room,
+                user=request.user,
+                defaults={"left_at": None},
+            )
+            session = _attach_session(room)
         ws_url = f"{settings.WS_BASE_URL}/ws/rooms/{room.room_code}/"
         return Response(
             RoomJoinResponseSerializer(

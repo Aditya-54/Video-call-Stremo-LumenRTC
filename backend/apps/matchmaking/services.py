@@ -9,7 +9,9 @@ invocation of the same script from a different process/thread — this is the
 same guarantee EVAL/EVALSHA always provide, no separate WATCH/MULTI needed).
 The script, in one atomic step:
 
-  1. Pops candidates off the FIFO waiting queue.
+  1. Pops candidates off the head of the FIFO waiting queue (requesters
+     join at the tail with RPUSH and are taken from the head with LPOP, so
+     whoever has waited longest is matched first).
   2. Skips (and later restores, in order) any candidate the requester has
      blocked or is blocked by, or was matched with moments ago (so "Next"
      prefers someone new; the exclusion lapses after
@@ -37,6 +39,7 @@ import logging
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from apps.matchmaking.models import MatchRequest, MatchRequestStatus
@@ -65,7 +68,7 @@ local skipped = {}
 local winner = nil
 
 while true do
-    local candidate = redis.call('RPOP', queue_key)
+    local candidate = redis.call('LPOP', queue_key)
     if not candidate then
         break
     end
@@ -79,10 +82,10 @@ while true do
     end
 end
 
--- restore skipped (blocked) candidates to the tail, preserving their
--- original relative order
+-- put skipped candidates back at the head, in their original order, so
+-- they keep their place in line
 for i = #skipped, 1, -1 do
-    redis.call('RPUSH', queue_key, skipped[i])
+    redis.call('LPUSH', queue_key, skipped[i])
 end
 
 if not winner then
@@ -164,26 +167,47 @@ def _blocked_user_ids(user) -> list[str]:
     return [str(i) for i in ids]
 
 
-def _create_match(user_a, user_b, req_a: MatchRequest, req_b: MatchRequest) -> Room:
-    room = Room.objects.create(created_by=user_b, room_type=RoomType.MATCHMAKING)
-    RoomParticipant.objects.create(room=room, user=user_b)
-    RoomParticipant.objects.create(room=room, user=user_a)
+class _RequestNoLongerWaiting(Exception):
+    """One side's MatchRequest was cancelled or matched concurrently."""
 
-    session = Session.objects.create(room=room, state=SessionState.WAITING)
-    SessionParticipant.objects.create(
-        session=session, user=user_b, role=SessionParticipantRole.INITIATOR
+
+def _claim_request(req: MatchRequest, session: Session) -> None:
+    """Mark a request MATCHED only if it is still WAITING (a conditional
+    UPDATE, so a concurrent cancel can't be overwritten)."""
+    claimed = MatchRequest.objects.filter(id=req.id, status=MatchRequestStatus.WAITING).update(
+        status=MatchRequestStatus.MATCHED, matched_session=session
     )
-    SessionParticipant.objects.create(
-        session=session, user=user_a, role=SessionParticipantRole.PARTICIPANT
-    )
+    if claimed != 1:
+        raise _RequestNoLongerWaiting(str(req.id))
+    req.status = MatchRequestStatus.MATCHED
+    req.matched_session = session
 
-    req_a.status = MatchRequestStatus.MATCHED
-    req_a.matched_session = session
-    req_a.save(update_fields=["status", "matched_session"])
 
-    req_b.status = MatchRequestStatus.MATCHED
-    req_b.matched_session = session
-    req_b.save(update_fields=["status", "matched_session"])
+def _create_match(user_a, user_b, req_a: MatchRequest, req_b: MatchRequest) -> Room | None:
+    """Persist a pairing atomically: the room, both participants, the
+    session and both requests are written in ONE transaction, so a failure
+    part-way never leaves a half-built match behind. Notifications go out
+    only after the commit. Returns None if either request stopped waiting
+    in the meantime (e.g. the user cancelled)."""
+    try:
+        with transaction.atomic():
+            room = Room.objects.create(created_by=user_b, room_type=RoomType.MATCHMAKING)
+            RoomParticipant.objects.create(room=room, user=user_b)
+            RoomParticipant.objects.create(room=room, user=user_a)
+
+            session = Session.objects.create(room=room, state=SessionState.WAITING)
+            SessionParticipant.objects.create(
+                session=session, user=user_b, role=SessionParticipantRole.INITIATOR
+            )
+            SessionParticipant.objects.create(
+                session=session, user=user_a, role=SessionParticipantRole.PARTICIPANT
+            )
+
+            _claim_request(req_a, session)
+            _claim_request(req_b, session)
+    except _RequestNoLongerWaiting as exc:
+        logger.info("Match abandoned: request %s is no longer waiting", exc)
+        return None
 
     _remember_partners(user_a.id, user_b.id)
 
@@ -258,7 +282,17 @@ def _try_match(user, my_request: MatchRequest, *, max_attempts: int, retry: bool
             logger.info("Discarding stale matchmaking queue entry for %s", candidate_id)
             continue
 
-        return _create_match(user, candidate_request.user, my_request, candidate_request)
+        room = _create_match(user, candidate_request.user, my_request, candidate_request)
+        if room is not None:
+            return room
+        # One side stopped waiting while we were pairing. If it was us, stop;
+        # if it was the candidate, look for someone else.
+        my_request.refresh_from_db(fields=["status"])
+        if my_request.status != MatchRequestStatus.WAITING:
+            # We cancelled; the candidate is still waiting, so give them
+            # back their place at the head of the queue.
+            get_redis_client().lpush(_queue_key(), candidate_id)
+            return None
 
     # Exhausted retries against stale entries; queue self and wait normally.
     _remove_from_redis_queue(str(user.id))

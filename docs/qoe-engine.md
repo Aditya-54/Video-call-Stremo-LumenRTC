@@ -60,8 +60,8 @@ scoring, so a single noisy sample doesn't trigger a reaction.
 
 ```
 QoE = 0.30 * fpsScore
-    + 0.25 * lossScore
-    + 0.20 * jitterScore
+    + 0.30 * lossScore
+    + 0.15 * jitterScore
     + 0.15 * rttScore
     + 0.10 * resolutionScore
 ```

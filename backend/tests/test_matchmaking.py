@@ -7,7 +7,7 @@ import pytest
 from django.db import connection
 
 from apps.matchmaking.models import MatchRequest, MatchRequestStatus
-from apps.matchmaking.services import request_match, retry_match
+from apps.matchmaking.services import _create_match, cancel_match, request_match, retry_match
 from apps.moderation.models import Block
 from apps.rooms.models import Room
 from apps.sessions.models import Session
@@ -150,8 +150,8 @@ def test_next_prefers_someone_new_over_the_previous_partner():
     # Get B and C both waiting, with B first in line for the next pop (a
     # block between them keeps them from pairing with each other).
     Block.objects.create(blocker=b, blocked=c)
-    request_match(c)
     request_match(b)
+    request_match(c)
 
     # A presses "Next": without the recent-partner rule A would get B again.
     second_a = request_match(a)
@@ -188,3 +188,38 @@ def test_previous_partners_wait_then_rematch_when_nobody_else_comes(settings):
 def test_retry_is_a_no_op_for_a_user_who_is_not_waiting():
     user = User.objects.create_user(username="idle", password="pass12345")
     assert retry_match(user) is None
+
+
+@requires_redis
+@pytest.mark.django_db
+def test_queue_is_first_come_first_served():
+    first = User.objects.create_user(username="fifo-1", password="pass12345")
+    second = User.objects.create_user(username="fifo-2", password="pass12345")
+    newcomer = User.objects.create_user(username="fifo-3", password="pass12345")
+    # A block keeps the two waiting users from pairing with each other.
+    Block.objects.create(blocker=first, blocked=second)
+
+    request_match(first)
+    request_match(second)
+
+    outcome = request_match(newcomer)
+    assert _session_users(outcome) == {first.id, newcomer.id}
+    # The one still waiting keeps their place for the next person.
+    later = User.objects.create_user(username="fifo-4", password="pass12345")
+    assert _session_users(request_match(later)) == {second.id, later.id}
+
+
+@requires_redis
+@pytest.mark.django_db
+def test_a_match_with_a_cancelled_request_writes_nothing():
+    a = User.objects.create_user(username="tx-a", password="pass12345")
+    b = User.objects.create_user(username="tx-b", password="pass12345")
+    req_a = MatchRequest.objects.create(user=a, status=MatchRequestStatus.WAITING)
+    req_b = MatchRequest.objects.create(user=b, status=MatchRequestStatus.WAITING)
+    cancel_match(b)  # b gives up while the pairing is in flight
+
+    assert _create_match(a, b, req_a, req_b) is None
+    assert Room.objects.count() == 0
+    assert Session.objects.count() == 0
+    req_a.refresh_from_db()
+    assert req_a.status == MatchRequestStatus.WAITING

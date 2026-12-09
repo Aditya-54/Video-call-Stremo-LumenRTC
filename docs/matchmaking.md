@@ -26,12 +26,29 @@ add to Redis queue, wait               │
 Two users hitting `POST /api/match/request/` on different backend instances
 at the same moment must never both be told they matched with the same third
 user, and a user must never end up in the queue twice. This is handled with
-a Redis transaction (`WATCH` on the queue key + `MULTI`/`EXEC`, or a Lua
-script executed atomically server-side) around the pop-and-reserve step, so
-"find a waiting user" and "remove them from the queue" happen as one
-indivisible operation. If the transaction's optimistic lock fails (another
-process popped first), the request retries against the queue rather than
-matching a user who was already claimed.
+a single Lua script that Redis runs atomically (no other command can
+interleave with it), so "find a waiting user" and "remove them from the
+queue" happen as one indivisible operation. No `WATCH`/`MULTI` retry loop is
+needed.
+
+The queue is **first come, first served**: a waiting user joins the tail
+(`RPUSH`) and candidates are taken from the head (`LPOP`), so whoever has
+waited longest is matched first. Candidates skipped because of a block or
+the "recent partner" rule are put back at the head in their original order,
+so they keep their place in line.
+
+Once Redis has picked a pair, the database side is also all-or-nothing: the
+`Room`, both `RoomParticipant`s, the `Session`, both `SessionParticipant`s and
+both `MatchRequest` updates are written in **one database transaction**.
+Each request is claimed with a conditional `UPDATE ... WHERE status =
+'waiting'`, so if either user cancelled in the meantime the whole match rolls
+back, nothing half-built is left behind, and the user who is still waiting
+goes back to the head of the queue. `match_found` is only sent after the
+commit.
+
+Private rooms have the same kind of protection: joining a room locks the room
+row (`SELECT ... FOR UPDATE`) for the capacity check and the insert, so two
+people can't both take the last place at the same moment.
 
 ## What the matcher must handle
 

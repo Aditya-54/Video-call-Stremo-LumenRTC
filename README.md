@@ -9,6 +9,10 @@
 One-click random video chat with adaptive quality, built-in safety tools and no sign-up.
 Open source, browser-native, peer-to-peer.
 
+### [▶ Try the live demo](https://video-call-stremo-lumen-rtc.vercel.app)
+
+<sub>Hosted on free tiers: if nobody has used it for a while, the first visit takes up to a minute while the server wakes up.</sub>
+
 [![backend-ci](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/actions/workflows/backend-ci.yml)
 [![frontend-ci](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/actions/workflows/frontend-ci.yml/badge.svg)](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/actions/workflows/frontend-ci.yml)
 [![GitHub stars](https://img.shields.io/github/stars/Aditya-54/Video-call-Stremo-LumenRTC?style=social)](https://github.com/Aditya-54/Video-call-Stremo-LumenRTC/stargazers)
@@ -38,7 +42,8 @@ Built by [@Aditya-54](https://github.com/Aditya-54)
 - Google Meet-style layout: the other person fills the screen, with a floating self view you can hide.
 - Mute, camera off, end call, rejoin, and clear connection states (no endless "Connecting...").
 - **Adaptive QoE engine:** reads `RTCPeerConnection.getStats()` every second, smooths it, and tunes resolution, bitrate and framerate with hysteresis. It only lowers quality for real network trouble, not a dim webcam. See [`docs/qoe-engine.md`](docs/qoe-engine.md).
-- Live diagnostics: latency, jitter, packet loss, bitrate, camera fps and why video is limited.
+- Game-style stats overlay: a one-line corner readout of latency, packet loss and fps that expands into full diagnostics (jitter, bitrate, resolution, QoE score, why video is limited). Off by default, one tap to toggle.
+- Works on phones: the layout fits the visible screen, and every control fits in one row.
 
 **Privacy:** video flows peer-to-peer, encrypted with DTLS-SRTP. The backend only handles signaling, matchmaking and moderation; it never sees or records media.
 
@@ -60,7 +65,7 @@ Built by [@Aditya-54](https://github.com/Aditya-54)
                        └──────────┘  └────────────┘
 
         Browser ◄──────── WebRTC media, peer-to-peer ────────► Browser
-                       (TURN relay via coturn only as fallback)
+                 (TURN relay only when a direct path is blocked)
 ```
 
 **Control plane** (Django, DRF, Channels, Redis, PostgreSQL): auth, rooms and sessions, matchmaking, moderation, telemetry.
@@ -76,8 +81,9 @@ Full breakdown in [`docs/architecture.md`](docs/architecture.md).
 | Backend | Python 3.12, Django, Django REST Framework, Django Channels (ASGI) |
 | Database | PostgreSQL |
 | Realtime / cache / queue | Redis |
-| Media | Browser WebRTC, coturn (TURN/STUN) |
+| Media | Browser WebRTC, managed TURN (Metered) in production, coturn for self-hosting |
 | CI | GitHub Actions (tests, lint, Docker builds) |
+| Hosting | Vercel (frontend), Render (backend + Redis, Docker), Supabase (PostgreSQL) |
 
 ## Getting started
 
@@ -147,6 +153,19 @@ experiments/    Network impairment scripts and results
 .github/        CI workflows
 docker-compose.yml
 ```
+
+## Deployment
+
+The live demo runs entirely on free tiers:
+
+```
+Vercel (React build)  ──HTTPS/WSS──►  Render (Django + Daphne, Docker)  ──►  Supabase PostgreSQL
+                                              │
+                                              └──►  Render Key Value (Redis)
+Browsers ◄── WebRTC media, peer-to-peer (Metered TURN as fallback relay) ──► Browsers
+```
+
+Step-by-step setup, environment variables and the free-tier caveats are in [`docs/deployment.md`](docs/deployment.md).
 
 ## Not built yet
 
